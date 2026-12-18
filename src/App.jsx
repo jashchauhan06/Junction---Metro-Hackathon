@@ -10,6 +10,7 @@ import InventoryActivityCard from './components/InventoryActivityCard';
 import Icon from './components/Icon';
 import { AddPartModal, RaiseSosModal } from './components/QuickModals';
 import { PageSkeleton } from './components/Skeletons';
+import { getPublicWorkspaceStock, mergeInventory } from './services/inventoryImport';
 const FindPartsPage = lazy(() => import('./pages/FindPartsPage'));
 const IndustrialMapPage = lazy(() => import('./pages/IndustrialMapPage'));
 const RequestsPage = lazy(() => import('./pages/RequestsPage'));
@@ -58,7 +59,16 @@ function loadLocalList(key, fallback) {
 }
 
 function WorkspaceShell() {
-  const { user } = useAuth();
+  const { user, workspaces } = useAuth();
+  const [, refreshStock] = useState(0);
+  useEffect(() => {
+    const refresh = () => refreshStock(n => n + 1);
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
+  const publicWorkspaceStock = getPublicWorkspaceStock(workspaces, user?.workspaceId, localStorage, INITIAL_INVENTORY);
+  const inventoryKey = user?.workspaceId && user.workspaceId !== 'ws-1'
+    ? `sparegrid_inventory_v1_${user.workspaceId}` : 'sparegrid_inventory_v1';
   const [activeNav, setActiveNav] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSupplierId, setSelectedSupplierId] = useState(SUPPLIERS[0].id);
@@ -66,7 +76,7 @@ function WorkspaceShell() {
 
   // Shared domain states across pages
   const [requests, setRequests] = useState(() => loadLocalList('sparegrid_requests_v1', INITIAL_REQUESTS));
-  const [inventory, setInventory] = useState(INITIAL_INVENTORY);
+  const [inventory, setInventory] = useState(() => loadLocalList(inventoryKey, inventoryKey === 'sparegrid_inventory_v1' ? INITIAL_INVENTORY : []));
   const [orders, setOrders] = useState(INITIAL_ORDERS);
   const [agreements, setAgreements] = useState(INITIAL_BORROW_AGREEMENTS);
   const [threads, setThreads] = useState(() => loadLocalList('sparegrid_threads_v1', INITIAL_THREADS));
@@ -82,8 +92,9 @@ function WorkspaceShell() {
     try {
       localStorage.setItem('sparegrid_requests_v1', JSON.stringify(requests));
       localStorage.setItem('sparegrid_threads_v1', JSON.stringify(threads));
+      localStorage.setItem(inventoryKey, JSON.stringify(inventory));
     } catch { /* Browser storage may be disabled. */ }
-  }, [requests, threads]);
+  }, [requests, threads, inventory, inventoryKey]);
 
   const currentNav = ALL_NAV_ITEMS.find((item) => item.id === activeNav);
   const currentSection = activeNav === 'dashboard' ? 'Overview' : currentNav?.label ?? 'Overview';
@@ -97,16 +108,10 @@ function WorkspaceShell() {
   };
 
   const handleAddPart = (newPart) => {
-    setInventory((prev) => [
-      {
-        id: `inv-${Date.now()}`,
-        ...newPart,
-        condition: 'New',
-        freshness: 'Added just now',
-        privateMatch: false,
-      },
-      ...prev,
-    ]);
+    setInventory((prev) => {
+      const existing = prev.find(item => item.sku.trim().toUpperCase().replace(/\s+/g, ' ') === newPart.sku.trim().toUpperCase().replace(/\s+/g, ' '));
+      return mergeInventory(prev, [{ ...newPart, qty: (existing?.qty || 0) + newPart.qty }], 'Manual entry');
+    });
     pushNotification(`Added ${newPart.sku} to stock`, `${newPart.qty} units in ${newPart.category}`);
   };
 
@@ -177,6 +182,7 @@ function WorkspaceShell() {
       case 'find-parts':
         return (
           <FindPartsPage
+            workspaceStock={publicWorkspaceStock}
             onReserveOffer={handleReserveFromFindParts}
             onOpenChat={handleOpenChatWithPartner}
           />
@@ -219,7 +225,7 @@ function WorkspaceShell() {
             onAdjustQty={(id, delta) =>
               setInventory((prev) =>
                 prev.map((item) =>
-                  item.id === id ? { ...item, qty: Math.max(0, item.qty + delta) } : item
+                  item.id === id ? { ...item, qty: Math.max(0, item.qty + delta), freshness: 'Quantity updated', updatedAt: Date.now() } : item
                 )
               )
             }
@@ -230,9 +236,10 @@ function WorkspaceShell() {
                 )
               )
             }
-            onImportCsv={(source) =>
-              pushNotification(`Stock synced via ${source}`, 'Inventory freshness updated')
-            }
+            onImportRows={(rows, source) => {
+              setInventory(prev => mergeInventory(prev, rows, source));
+              pushNotification(`Imported ${rows.length} stock rows`, source);
+            }}
             onOpenAddPart={() => setAddPartOpen(true)}
           />
         );
@@ -425,12 +432,17 @@ function WorkspaceShell() {
   );
 }
 
+function WorkspaceRoute() {
+  const { user } = useAuth();
+  return <WorkspaceShell key={user?.workspaceId || 'default'} />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<WorkspaceShell />} />
+          <Route path="/" element={<WorkspaceRoute />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

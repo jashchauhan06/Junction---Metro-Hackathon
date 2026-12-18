@@ -6,12 +6,16 @@ import { CATALOG_PARTS } from '../data/pagesData';
 const CATEGORIES = ['All', 'Bearings', 'Sensors', 'Valves', 'Belts', 'Seals'];
 
 /** Hyperlocal part search with AI image identification, compatibility chips, and supplier comparison. */
-export default function FindPartsPage({ onReserveOffer, onOpenChat }) {
+export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceStock = [] }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [sortBy, setSortBy] = useState('eta'); // 'eta' | 'price' | 'distance'
   const [aiImageScanned, setAiImageScanned] = useState(false);
   const [reservedKey, setReservedKey] = useState(null);
+  const publicMatches = workspaceStock.filter(item =>
+    (category === 'All' || item.category === category) &&
+    `${item.sku} ${item.name} ${item.workspace}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
 
   const filteredParts = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -115,7 +119,15 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat }) {
       </div>
       {/* Results */}
       <div className="space-y-4">
-        {filteredParts.length === 0 ? (
+        {publicMatches.length > 0 && <section className="rounded-xl border border-gray-200 bg-white p-5 space-y-3">
+          <h3 className="font-bold text-gray-900">Public workspace stock</h3>
+          <p className="text-xs text-gray-500">Listed by other workspaces in this browser. Confirm availability and delivery with the supplier.</p>
+          {publicMatches.map(item => <div key={`${item.workspaceId}-${item.sku}`} className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-sm">
+            <div><div className="font-semibold">{item.sku} · {item.name}</div><div className="text-gray-500">{item.workspace} · {item.area} · {item.qty} listed</div></div>
+            <button onClick={() => onOpenChat?.(item.workspace)} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold">Contact</button>
+          </div>)}
+        </section>}
+        {filteredParts.length === 0 && publicMatches.length === 0 ? (
           <div className="bg-white border border-gray-200 rounded-xl p-10 text-center">
             <Icon name="search" className="w-8 h-8 text-gray-300 mx-auto mb-2" />
             <p className="font-semibold text-gray-900">No matching parts found</p>

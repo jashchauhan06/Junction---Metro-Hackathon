@@ -13,7 +13,7 @@ export default function PartImage({
   className = 'w-12 h-12',
   iconClassName = 'w-5 h-5 text-gray-400',
 }) {
-  const immediateSrc = imageUrl || findLocalPartImage(sku, name);
+  const immediateSrc = imageUrl || findLocalPartImage(sku, name, category);
   const [src, setSrc] = useState(immediateSrc);
   const [failed, setFailed] = useState(false);
   const [loadedSrc, setLoadedSrc] = useState(null);
@@ -22,7 +22,7 @@ export default function PartImage({
   useEffect(() => {
     let active = true;
     setFailed(false);
-    setResolving(!imageUrl && !findLocalPartImage(sku, name));
+    setResolving(!imageUrl && !findLocalPartImage(sku, name, category));
 
     if (imageUrl) {
       setSrc(imageUrl);
@@ -31,7 +31,7 @@ export default function PartImage({
       };
     }
 
-    const local = findLocalPartImage(sku, name);
+    const local = findLocalPartImage(sku, name, category);
     if (local) {
       setSrc(local);
       return () => {

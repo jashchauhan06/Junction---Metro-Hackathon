@@ -1,20 +1,29 @@
 import { useMemo, useState } from 'react';
 import Icon from '../components/Icon';
 import PartImage from '../components/PartImage';
+import InventoryImportDialog from '../components/InventoryImportDialog';
+import { readInventoryFile } from '../services/inventoryImport';
 
 /** Stock management with CSV import, register/barcode scan, reserve alerts, and private matching toggle. */
 export default function InventoryPage({
   inventory,
   onAdjustQty,
   onTogglePrivate,
-  onImportCsv,
+  onImportRows,
   onOpenAddPart,
 }) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [scanBanner, setScanBanner] = useState(null);
+  const [banner, setBanner] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const [importing, setImporting] = useState(false);
 
-  const categories = ['All', 'Bearings', 'Sensors', 'Valves', 'Seals', 'Belts'];
+  const categories = ['All', ...new Set(inventory.map(item => item.category).filter(Boolean))];
+  const freshness = item => {
+    if (!item.updatedAt) return item.freshness;
+    const minutes = Math.max(0, Math.floor((Date.now() - item.updatedAt) / 60000));
+    return `${item.freshness} · ${minutes < 1 ? 'just now' : minutes < 60 ? `${minutes}m ago` : minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`}`;
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -28,16 +37,17 @@ export default function InventoryPage({
     });
   }, [inventory, search, categoryFilter]);
 
-  const handleCsvUpload = (e) => {
+  const handleCsvUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    onImportCsv(file.name);
-    setScanBanner(`Imported 4 spare-part rows from "${file.name}"`);
-  };
-
-  const handleRegisterScan = () => {
-    onImportCsv('Paper Register OCR');
-    setScanBanner('Scanned paper stock register — 4 parts synced & freshness updated');
+    setImporting(true); setBanner(null);
+    try {
+      const rows = await readInventoryFile(file);
+      if (!rows.length) throw new Error('No inventory rows found.');
+      setDialog({ rows, source: 'CSV / Excel import' });
+    } catch (error) { setBanner({ error: true, text: error.message || 'Could not read file.' }); }
+    finally { setImporting(false); }
   };
 
   return (
@@ -59,12 +69,16 @@ export default function InventoryPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <select aria-label="Filter by category" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-xs font-semibold text-gray-700">
+              {categories.map(category => <option key={category} value={category}>{category === 'All' ? 'All categories' : category}</option>)}
+            </select>
             <label className="px-3.5 py-2 border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700 flex items-center gap-1.5 cursor-pointer">
               <Icon name="file-spreadsheet" className="w-4 h-4 text-green-600" />
               Import CSV / Excel
               <input
                 type="file"
-                accept=".csv,.xlsx,.xls"
+                accept=".csv,.xlsx"
+                disabled={importing}
                 onChange={handleCsvUpload}
                 className="hidden"
               />
@@ -72,7 +86,7 @@ export default function InventoryPage({
 
             <button
               type="button"
-              onClick={handleRegisterScan}
+              onClick={() => setDialog({ source: 'Register scan' })}
               className="px-3.5 py-2 border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700 flex items-center gap-1.5 cursor-pointer"
             >
               <Icon name="scan-line" className="w-4 h-4 text-brand-500" />
@@ -89,11 +103,13 @@ export default function InventoryPage({
             </button>
           </div>
         </div>
+        <a href={`${import.meta.env.BASE_URL}inventory-template.csv`} download className="mt-3 inline-block text-xs font-semibold text-brand-600 hover:underline">Download CSV template</a>
 
-        {scanBanner && (
-          <div className="mt-3 p-2.5 rounded-lg bg-green-50 border border-green-100 text-green-700 text-xs font-medium flex items-center justify-between">
-            <span>{scanBanner}</span>
-            <button onClick={() => setScanBanner(null)}><Icon name="x" className="w-4 h-4" /></button>
+        {importing && <p role="status" className="mt-3 text-sm text-gray-600">Reading inventory file…</p>}
+        {banner && (
+          <div role={banner.error ? 'alert' : 'status'} className={`mt-3 p-2.5 rounded-lg text-xs font-medium flex items-center justify-between ${banner.error ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
+            <span>{banner.text}</span>
+            <button aria-label="Dismiss message" onClick={() => setBanner(null)}><Icon name="x" className="w-4 h-4" /></button>
           </div>
         )}
       </div>
@@ -103,6 +119,7 @@ export default function InventoryPage({
             <tr>{['Part','Category','Condition','Quantity','Freshness','Matching'].map(h => <th key={h} className="px-5 py-3">{h}</th>)}</tr>
           </thead>
           <tbody>
+            {!filtered.length && <tr><td colSpan={6} className="px-5 py-10 text-center text-gray-500">No inventory items match this view.</td></tr>}
             {filtered.map((item, idx) => {
               const isLow = item.qty <= item.reserveMin;
               return (
@@ -131,6 +148,8 @@ export default function InventoryPage({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        aria-label={`Decrease ${item.sku} quantity`}
+                        disabled={item.qty === 0}
                         onClick={() => onAdjustQty(item.id, -1)}
                         className="w-6 h-6 rounded border border-gray-200 flex items-center justify-center hover:bg-gray-100 cursor-pointer"
                       >
@@ -141,6 +160,7 @@ export default function InventoryPage({
                       </span>
                       <button
                         type="button"
+                        aria-label={`Increase ${item.sku} quantity`}
                         onClick={() => onAdjustQty(item.id, 1)}
                         className="w-6 h-6 rounded border border-gray-200 flex items-center justify-center hover:bg-gray-100 cursor-pointer"
                       >
@@ -153,7 +173,7 @@ export default function InventoryPage({
                       )}
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 text-xs text-gray-500">{item.freshness}</td>
+                  <td className="py-3.5 px-4 text-xs text-gray-500">{freshness(item)}</td>
                   <td className="py-3.5 px-5 text-right">
                     <button
                       type="button"
@@ -174,6 +194,9 @@ export default function InventoryPage({
           </tbody>
         </table>
       </div>
+      {dialog && <InventoryImportDialog initialRows={dialog.rows} source={dialog.source} onClose={() => setDialog(null)} onConfirm={(rows, source) => {
+        onImportRows(rows, source); setDialog(null); setBanner({ text: `Saved ${rows.length} inventory rows.` });
+      }} />}
     </div>
   );
 }

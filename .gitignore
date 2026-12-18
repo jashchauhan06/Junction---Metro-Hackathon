@@ -29,3 +29,5 @@ Thumbs.db
 
 # Local database files
 .data/
+test-results/
+playwright-report/
