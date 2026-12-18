@@ -4,10 +4,25 @@ import { borrowAction, borrowView, initialBorrowData } from './borrowExchange.js
 
 let client;
 let initialized;
-function database() {
+async function database() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (!url) throw new Error('Database is not configured. Set DATABASE_URL in Vercel.');
-  if (!client) client = neon(url);
+  if (!client) {
+    client = (async () => {
+      if (new URL(url).password) return neon(url);
+      // Vercel's Neon integration can supply a passwordless URL and an
+      // integration token. Obtain a fresh token whenever the pool connects.
+      const [{ Pool }, { parseIntoClientConfig }, { getIntegrationToken }, { attachDatabasePool }] = await Promise.all([
+        import('pg'), import('pg-connection-string'), import('@vercel/integrations'), import('@vercel/functions'),
+      ]);
+      const pool = new Pool({ ...parseIntoClientConfig(url), password: () => getIntegrationToken('neon') });
+      attachDatabasePool(pool);
+      return async (parts, ...values) => {
+        const query = parts.reduce((text, part, i) => text + (i ? `$${i}` : '') + part, '');
+        return (await pool.query(query, values)).rows;
+      };
+    })().catch(error => { client = undefined; throw error; });
+  }
   return client;
 }
 async function prepare(sql) {
@@ -21,7 +36,7 @@ async function prepare(sql) {
 
 // A revision check prevents simultaneous functions from overwriting each other.
 async function readState(name, initial) {
-  const sql = database();
+  const sql = await database();
   await prepare(sql);
   await sql`INSERT INTO sparegrid_exchange_state (name, data)
     VALUES (${name}, ${JSON.stringify(initial)}::jsonb) ON CONFLICT (name) DO NOTHING`;
@@ -29,7 +44,7 @@ async function readState(name, initial) {
   return row;
 }
 async function saveState(name, revision, data) {
-  const sql = database();
+  const sql = await database();
   const rows = await sql`UPDATE sparegrid_exchange_state SET data = ${JSON.stringify(data)}::jsonb,
     revision = revision + 1 WHERE name = ${name} AND revision = ${revision} RETURNING revision`;
   return rows.length === 1;
