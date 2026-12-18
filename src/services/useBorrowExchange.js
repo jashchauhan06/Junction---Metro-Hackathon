@@ -11,10 +11,10 @@ export function useBorrowExchange(user) {
     const refresh = async () => {
       try {
         const response = await fetch(`/api/borrow?workspaceId=${encodeURIComponent(id)}`, { cache: 'no-store' });
-        if (!response.ok) throw Error();
         const result = await response.json();
+        if (!response.ok) throw Error(result.error || 'Borrow exchange is unavailable.');
         if (active) { setData(result); setReady(true); setError(''); }
-      } catch { if (active) setError('Borrow exchange is unavailable. Retrying automatically.'); }
+      } catch (error) { if (active) setError(error.message || 'Borrow exchange is unavailable. Retrying automatically.'); }
     };
     setReady(false);
     refresh();

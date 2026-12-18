@@ -31,7 +31,7 @@ export function useRequestExchange(user, inventory) {
         const result = await send({ action: 'publish', workspaceId: id, name, area,
           stock: inventory.filter(item => !item.privateMatch).map(({ sku, qty }) => ({ sku, qty })) });
         if (active) { setRequests(result.requests); setNetwork(result.dashboard || { hub: null, suppliers: [] }); setReady(true); setConnectionError(''); }
-      } catch { if (active) { setConnectionError('Request exchange is unavailable. Check the app server and try again.'); setReady(false); } }
+      } catch (error) { if (active) { setConnectionError(error.message || 'Request exchange is unavailable. Check the app server and try again.'); setReady(false); } }
       finally { running = false; }
     };
     const refresh = async () => {
@@ -39,10 +39,10 @@ export function useRequestExchange(user, inventory) {
       running = true;
       try {
         const response = await fetch(`/api/exchange?workspaceId=${encodeURIComponent(id)}`, { cache: 'no-store' });
-        if (!response.ok) throw Error();
         const data = await response.json();
+        if (!response.ok) throw Error(data.error || 'Request exchange is unavailable.');
         if (active) { setRequests(data.requests); setNetwork(data.dashboard || { hub: null, suppliers: [] }); setConnectionError(''); }
-      } catch { if (active) setConnectionError('Request exchange is unavailable. Retrying automatically.'); }
+      } catch (error) { if (active) setConnectionError(error.message || 'Request exchange is unavailable. Retrying automatically.'); }
       finally { running = false; }
     };
     publish();

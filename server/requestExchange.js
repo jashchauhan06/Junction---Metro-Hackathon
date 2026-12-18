@@ -58,7 +58,7 @@ function eligible(db, r, id) {
   const distance = supplierDistance(r, id, ws);
   return distance !== null && distance <= r.radiusKm && available(db, id, r.partCode) >= r.qty;
 }
-function view(db, id) {
+export function view(db, id) {
   return db.requests.flatMap(r => {
     if (r.buyerId === id) return [{ ...r, direction: 'outgoing', offers: r.offers.map(o => ({ ...o, distanceKm: supplierDistance(r, o.supplierId, db.workspaces[o.supplierId]) })) }];
     const ownOffer = r.offers.find(o => o.supplierId === id);
@@ -70,7 +70,7 @@ function view(db, id) {
   });
 }
 const fail = message => { throw new Error(message); };
-function dashboardView(db, id) {
+export function dashboardView(db, id) {
   const workspace = db.workspaces[id];
   const coords = workspace && coordinates(workspace.area);
   if (!coords) return { hub: null, suppliers: [] };
