@@ -41,5 +41,5 @@ export function PageSkeleton({ page }) {
     content = <><div className="flex gap-3 rounded-xl border border-gray-200 bg-white p-5"><SkeletonBlock className="h-10 w-full" /><SkeletonBlock className="h-10 w-24 shrink-0" /></div>
       {Array.from({ length: page === 'settings' ? 2 : 3 }, (_, i) => <Card key={i} rows={3} image={['find-parts', 'inventory', 'requests', 'orders', 'borrow-exchange'].includes(page)} />)}</>;
   }
-  return <div role="status" aria-label="Loading page" className="space-y-5"><span className="sr-only">Loading…</span>{content}</div>;
+  return <div role="status" aria-label="Loading page" className="relative isolate space-y-5"><span className="sr-only">Loading…</span>{content}</div>;
 }

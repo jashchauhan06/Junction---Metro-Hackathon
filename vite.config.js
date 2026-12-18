@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { requestExchangePlugin } from './server/requestExchange.js';
+import { borrowExchangePlugin } from './server/borrowExchange.js';
 
 const require = createRequire(import.meta.url);
 function localOcrAssets() {
@@ -31,6 +32,6 @@ function localOcrAssets() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), localOcrAssets(), requestExchangePlugin()],
+  plugins: [react(), tailwindcss(), localOcrAssets(), requestExchangePlugin(), borrowExchangePlugin()],
   server: { watch: { ignored: ['**/.data/**', '**/test-results/**', '**/playwright-report/**'] } },
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -30,7 +30,6 @@ import {
   SECONDARY_NAV_ITEMS,
 } from './data/dashboardData';
 import {
-  INITIAL_BORROW_AGREEMENTS,
   INITIAL_INVENTORY,
   INITIAL_ORDERS,
   INITIAL_REQUESTS,
@@ -74,6 +73,10 @@ function WorkspaceShell() {
   const ordersKey = `sparegrid_orders_v1_${user?.workspaceId || 'ws-1'}`;
   const requestsKey = user?.workspaceId && user.workspaceId !== 'ws-1' ? `sparegrid_requests_v1_${user.workspaceId}` : 'sparegrid_requests_v1';
   const [activeNav, setActiveNav] = useState('dashboard');
+  const contentRef = useRef(null);
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+  }, [activeNav]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   useEffect(() => {
@@ -93,7 +96,6 @@ function WorkspaceShell() {
   const { requests, network, action: exchangeAction, connectionError, ready } = useRequestExchange(user, inventory);
   const migratedRequests = useRef(false);
   const [orders, setOrders] = useState(() => loadLocalList(ordersKey, user?.workspaceId === 'ws-1' ? INITIAL_ORDERS : []));
-  const [agreements, setAgreements] = useState(INITIAL_BORROW_AGREEMENTS);
   const [threads, setThreads] = useState(() => loadLocalList('sparegrid_threads_v1', INITIAL_THREADS));
   const [activeThreadId, setActiveThreadId] = useState(INITIAL_THREADS[0].id);
   const notificationsKey = `sparegrid_notifications_v1_${user?.workspaceId || 'ws-1'}`;
@@ -309,28 +311,7 @@ function WorkspaceShell() {
           />
         );
       case 'borrow-exchange':
-        return (
-          <BorrowExchangePage
-            agreements={agreements}
-            onMarkReturned={(id) =>
-              setAgreements((prev) =>
-                prev.map((a) => (a.id === id ? { ...a, status: 'Returned' } : a))
-              )
-            }
-            onCreateAgreement={(agr) =>
-              setAgreements((prev) => [
-                {
-                  id: `BRW-${Math.floor(302 + Math.random() * 90)}`,
-                  ...agr,
-                  role: 'Borrowed by you',
-                  deposit: 'MIDC Trust Verified',
-                  status: 'Active',
-                },
-                ...prev,
-              ])
-            }
-          />
-        );
+        return <BorrowExchangePage user={user} />;
       case 'messages':
         return (
           <MessagesPage
@@ -426,7 +407,7 @@ function WorkspaceShell() {
           }
         />
 
-        <div className="workspace-content flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <div ref={contentRef} className="workspace-content flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {/* Page Title & Quick Actions */}
           <div className="flex flex-wrap justify-between items-end gap-4 mb-6">
             <div>

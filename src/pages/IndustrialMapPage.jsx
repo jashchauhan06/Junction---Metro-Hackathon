@@ -56,7 +56,27 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos, network }) {
   return (
     <div className="space-y-5">
       {/* Scope Switcher & Filters */}
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm md:hidden">
+        <label className="block text-xs font-semibold text-gray-600">
+          Map region
+          <select value={scope} onChange={e => handleScopeChange(e.target.value)}
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 focus:border-brand-500 focus:outline-none">
+            {SCOPES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select>
+        </label>
+        <label className="block text-xs font-semibold text-gray-600">
+          Supplier type
+          <select value={filterType} onChange={e => handleFilterChange(e.target.value)}
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-900 focus:border-brand-500 focus:outline-none">
+            {types.map(type => <option key={type} value={type}>{type}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-t border-gray-100 pt-3 text-xs font-medium text-gray-500">
+          {[['Confirmed Stock', 'bg-green-600'], ['Partner Node', 'bg-brand-500'], ['SOS Active', 'bg-red-500']].map(([label, color]) =>
+            <span key={label} className="flex items-center gap-1.5"><span className={`h-2.5 w-2.5 shrink-0 rounded-full ${color}`} />{label}</span>)}
+        </div>
+      </div>
+      <div className="hidden bg-white border border-gray-200 rounded-xl shadow-sm px-5 py-3.5 md:flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
           {/* Map Region Switcher */}
           <div className="inline-flex bg-gray-100 rounded-lg p-1">
@@ -123,7 +143,7 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos, network }) {
             selectedId={activeNode?.id}
             onSelectNode={setSelectedId}
             scope={scope}
-            className="flex-1 min-h-[500px]"
+            className="flex-1 min-h-[360px] md:min-h-[500px]"
           />}
         </div>
 

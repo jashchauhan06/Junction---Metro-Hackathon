@@ -54,6 +54,9 @@ export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='
 
   useEffect(()=>{
     if(!container.current)return;
+    // Tile servers can stall without emitting an error. Release the skeleton
+    // so the map and its controls remain usable.
+    let hasTiles = false;
     const map = L.map(container.current, {
       center: hub,
       zoom: 13,
@@ -71,25 +74,31 @@ export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='
       inertiaDeceleration: 3000,
     });
     mapRef.current=map;
+    const loadingTimeout = setTimeout(() => {
+      if (mapRef.current === map && !hasTiles) {
+        setTileState('unavailable');
+        setTiles('Map tiles are taking too long to load. Check your connection.');
+      }
+    }, 8000);
     layers.current=L.layerGroup().addTo(map);
     const mapsApiKey = import.meta.env.VITE_MAPS_API_KEY?.trim();
     const tileUrl = mapsApiKey
       ? `https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(mapsApiKey)}`
       : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
     const primary=L.tileLayer(tileUrl,{attribution:'&copy; OpenStreetMap &copy; CARTO',maxZoom:19,keepBuffer:4,updateWhenZooming:true}).addTo(map);
-    primary.on('tileload',()=>{if(mapRef.current===map)setTileState('ready');});
+    primary.on('tileload',()=>{if(mapRef.current===map){hasTiles=true;clearTimeout(loadingTimeout);setTileState('ready');setTiles('');}});
     let fallback;
     primary.on('tileerror',()=>{
       if(fallback || mapRef.current!==map)return;
       setTiles('Using fallback map tiles');
       fallback=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap contributors',maxZoom:19}).addTo(map);
       fallback.on('tileerror',()=>{if(mapRef.current===map){setTiles('Map tiles unavailable. Check your connection.');setTileState('unavailable');}});
-      fallback.on('tileload',()=>{if(mapRef.current===map){setTiles('Using fallback map tiles');setTileState('ready');}});
+      fallback.on('tileload',()=>{if(mapRef.current===map){hasTiles=true;clearTimeout(loadingTimeout);setTiles('Using fallback map tiles');setTileState('ready');}});
       primary.remove();
     });
     const resize=new ResizeObserver(()=>{if(mapRef.current===map)map.invalidateSize({animate:false});});
     resize.observe(container.current);
-    return ()=>{resize.disconnect();mapRef.current=null;layers.current=null;map.stop();map.remove();};
+    return ()=>{clearTimeout(loadingTimeout);resize.disconnect();mapRef.current=null;layers.current=null;map.stop();map.remove();};
   },[]);
 
   const fitAll=(animated=true)=>{

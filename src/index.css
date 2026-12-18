@@ -197,6 +197,27 @@ input[type="radio"] {
 }
 
 @media (max-width: 767px) {
+  .live-offers table, .live-offers tbody { display: block; width: 100%; }
+  .live-offers thead { display: none; }
+  .live-offers tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.6rem;
+    padding: 0.85rem 0;
+  }
+  .live-offers td { min-width: 0; padding: 0; overflow-wrap: anywhere; }
+  .live-offers td:first-child { grid-column: 1 / -1; padding-right: 2rem; }
+  .live-offers td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.2rem;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: #64748b;
+  }
+  .live-offers td:last-child { position: absolute; top: 0.55rem; right: 0; }
+  .live-offers input[type="radio"] { width: 1.25rem; height: 1.25rem; cursor: pointer; }
   .supplier-comparison { padding: 0 1rem; }
   .supplier-comparison table, .supplier-comparison tbody { display: block; width: 100%; }
   .supplier-comparison thead { display: none; }

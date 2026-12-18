@@ -74,3 +74,39 @@ test('supplier comparisons fit a narrow phone and actions remain usable', async 
   await comparison.getByRole('button', { name: 'Chat' }).first().click();
   await expect(page.getByPlaceholder(/Type message/)).toBeVisible();
 });
+
+test('industrial map region and supplier filters work on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route('https://**/*', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('button', { name: 'Industrial map' }).click();
+  await page.getByLabel('Map region').selectOption('india');
+  await expect(page.getByLabel('Map region')).toHaveValue('india');
+  await page.getByLabel('Supplier type').selectOption({ index: 1 });
+  await page.getByLabel('Map region').selectOption('hingna');
+  await expect(page.getByLabel('Supplier type')).toHaveValue('All');
+  const sizes = await page.locator('.workspace-content').evaluate(el => ({ width: el.clientWidth, scroll: el.scrollWidth }));
+  expect(sizes.scroll).toBeLessThanOrEqual(sizes.width + 1);
+});
+
+test('mobile navigation resets the content scroll and keeps the header above loading content', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 });
+  await page.route('https://**/*', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
+  await expect(page.getByPlaceholder('Filter SKU or part name...')).toBeVisible();
+  const content = page.locator('.workspace-content');
+  await content.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  expect(await content.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('button', { name: 'Industrial map' }).click();
+  await expect(page.getByRole('heading', { name: 'Industrial map' })).toBeInViewport();
+  expect(await content.evaluate(el => el.scrollTop)).toBe(0);
+  await expect(page.getByRole('complementary', { name: 'Workspace navigation' })).not.toBeVisible();
+  const header = page.locator('.workspace-header');
+  const box = await header.boundingBox();
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.workspace-header'),
+    { x: box.x + 12, y: box.y + 12 })).toBe(true);
+});

@@ -42,11 +42,11 @@ export default function LiveRequestCard({ requests, onOpenRequests, onRaiseSos, 
           <p className="mt-2 text-sm text-gray-700">Quantity {request.qty} · {request.deadline}</p></div>
         {countdown && <div className="rounded-lg bg-brand-50 px-3 py-2 text-center"><div className="text-xs text-gray-500">SLA remaining</div><strong className="text-brand-600 tabular-nums">{countdown}</strong></div>}
       </div>
-      {offers.length ? <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-xs text-gray-500"><tr>{['Supplier', 'Distance', 'Arrival', 'Unit price', 'Select'].map(h => <th key={h} className="pb-2">{h}</th>)}</tr></thead>
-        <tbody>{offers.map(o => <tr key={o.supplierId} className="border-t border-gray-100"><td className="py-3 font-semibold">{o.supplier}</td><td>~{o.distanceKm ?? '—'} km</td><td>{o.eta}</td><td>{o.price}</td>
-          <td><input type="radio" aria-label={`Select ${o.supplier}`} checked={selectedId === o.supplierId} onChange={() => setSelected(o.supplierId)} /></td></tr>)}</tbody></table></div> : <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Waiting for supplier quotes.</p>}
+      {offers.length ? <div className="live-offers"><table className="w-full text-left text-sm"><thead className="text-xs text-gray-500"><tr>{['Supplier', 'Distance', 'Arrival', 'Unit price', 'Select'].map(h => <th key={h} className="pb-2 pr-2">{h}</th>)}</tr></thead>
+        <tbody>{offers.map(o => <tr key={o.supplierId} className="border-t border-gray-100"><td className="py-3 pr-2 font-semibold">{o.supplier}</td><td className="pr-2" data-label="Distance">~{o.distanceKm ?? '—'} km</td><td className="pr-2" data-label="Arrival">{o.eta}</td><td className="pr-2" data-label="Unit price">{o.price}</td>
+          <td><input type="radio" name={`offer-${request.id}`} aria-label={`Select ${o.supplier}`} checked={selectedId === o.supplierId} onChange={() => setSelected(o.supplierId)} /></td></tr>)}</tbody></table></div> : <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">Waiting for supplier quotes.</p>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-    </div><div className="flex items-center justify-between border-t border-gray-100 px-6 py-4"><span className="text-sm text-gray-500">{offers.length} offers received</span>
+    </div><div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-6 py-4"><span className="text-sm text-gray-500">{offers.length} offers received</span>
       <button disabled={!selectedId || busy} onClick={accept} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Accept quote</button></div></> :
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center"><Icon name="radio" className="h-8 w-8 text-gray-400" />
         <p className="text-sm text-gray-500">No open requests in this workspace.</p><button onClick={onRaiseSos} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white">Raise SOS</button></div>}

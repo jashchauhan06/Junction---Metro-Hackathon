@@ -1,254 +1,130 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import PartImage from '../components/PartImage';
-import { BORROW_POOL } from '../data/pagesData';
+import { useBorrowExchange } from '../services/useBorrowExchange';
 
-/** Borrow reusable tools or exchange/replace spare parts with nearby MIDC factories. */
-export default function BorrowExchangePage({ agreements, onMarkReturned, onCreateAgreement }) {
-  const [tab, setTab] = useState('agreements'); // 'agreements' | 'pool' | 'new'
-  const [partCode, setPartCode] = useState('');
-  const [partName, setPartName] = useState('');
-  const [counterparty, setCounterparty] = useState('Mahalaxmi Auto Works');
-  const [mode, setMode] = useState('Borrow & Return');
-  const [dueDate, setDueDate] = useState('Dec 26, 2026');
+const input = 'mt-1 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm';
+const primary = 'rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600 disabled:opacity-50';
+const secondary = 'rounded-lg border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50';
+function futureDate() {
+  const date = new Date(); date.setDate(date.getDate() + 2);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function today() {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function displayDate(value) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(value + 'T12:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : value;
+}
 
-  const handleSubmit = (e) => {
+export default function BorrowExchangePage({ user }) {
+  const { listings, agreements, ready, error: connectionError, action } = useBorrowExchange(user);
+  const [tab, setTab] = useState('agreements');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState(null);
+  const [dueDate, setDueDate] = useState(futureDate);
+  const [form, setForm] = useState({ partCode: '', partName: '', counterparty: '', mode: 'Borrow & Return', dueDate: futureDate() });
+  const [filter, setFilter] = useState('All');
+  const available = listings.filter(l => l.ownerId !== user.workspaceId && !l.reserved);
+  const mine = listings.filter(l => l.ownerId === user.workspaceId && l.available);
+  const field = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  async function run(type, fields, message) {
+    setBusy(true); setError(''); setNotice('');
+    try { await action(type, fields); setNotice(message); return true; }
+    catch (e) { setError(e.message || 'Could not complete the action.'); return false; }
+    finally { setBusy(false); }
+  }
+  function changeTab(value) {
+    setTab(value); setSelected(null); setError(''); setNotice('');
+  }
+  async function submitForm(e) {
     e.preventDefault();
-    if (!partCode.trim()) return;
-    onCreateAgreement({
-      partCode: partCode.trim(),
-      partName: partName.trim() || 'Industrial Part / Tool',
-      counterparty,
-      mode,
-      dueDate,
-    });
-    setPartCode('');
-    setPartName('');
-    setTab('agreements');
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="inline-flex max-w-full flex-wrap bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
-        <button
-          type="button"
-          onClick={() => setTab('agreements')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
-            tab === 'agreements' ? 'bg-sidebar text-white' : 'text-gray-600 hover:text-gray-900'
-          }`}
-        >
-          Agreements ({agreements.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('pool')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
-            tab === 'pool' ? 'bg-sidebar text-white' : 'text-gray-600 hover:text-gray-900'
-          }`}
-        >
-          Available to Borrow ({BORROW_POOL.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('new')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 cursor-pointer ${
-            tab === 'new' ? 'bg-brand-500 text-white' : 'text-brand-600 hover:bg-brand-50'
-          }`}
-        >
-          <Icon name="arrow-left-right" className="w-4 h-4" />
-          New Exchange
-        </button>
-      </div>
-
-      {tab === 'agreements' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {agreements.map((agr) => {
-            const isReturned = agr.status === 'Returned';
-            return (
-              <div
-                key={agr.id}
-                className="bg-white border border-gray-200 rounded-xl shadow-sm p-5 flex flex-col justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-gray-400">{agr.id}</span>
-                    <span
-                      className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
-                        isReturned
-                          ? 'bg-green-50 text-green-700'
-                          : 'bg-brand-50 text-brand-600'
-                      }`}
-                    >
-                      {agr.status}
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-3.5 mt-2">
-                    <PartImage
-                      sku={agr.partCode}
-                      name={agr.partName}
-                      className="w-12 h-12"
-                      iconClassName="w-5 h-5 text-gray-400"
-                    />
-                    <div>
-                      <h3 className="text-lg font-bold text-gray-900">{agr.partCode}</h3>
-                      <p className="text-sm text-gray-600">{agr.partName}</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 p-3 rounded-lg bg-gray-50 border border-gray-100 text-xs space-y-1">
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Mode</span>
-                      <span className="font-semibold text-gray-800">{agr.mode}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Partner</span>
-                      <span className="font-semibold text-gray-800">{agr.counterparty}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Due Date</span>
-                      <span className="font-semibold text-gray-800">{agr.dueDate}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                  <span className="text-xs text-gray-500">{agr.role}</span>
-                  {!isReturned && (
-                    <button
-                      type="button"
-                      onClick={() => onMarkReturned(agr.id)}
-                      className="px-3.5 py-1.5 rounded-lg bg-sidebar hover:bg-sidebar-hover text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Confirm Return / Replaced
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {tab === 'pool' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {BORROW_POOL.map((item) => (
-            <div
-              key={item.id}
-              className="bg-white border border-gray-200 rounded-xl shadow-sm p-5 flex flex-wrap items-center justify-between gap-4"
-            >
-              <div className="flex items-start gap-3.5">
-                <PartImage
-                  sku={item.partCode}
-                  name={item.partName}
-                  className="w-12 h-12"
-                  iconClassName="w-5 h-5 text-gray-400"
-                />
-                <div>
-                  <span className="text-[11px] font-semibold text-brand-600 uppercase">
-                    {item.mode}
-                  </span>
-                  <h3 className="text-base font-bold text-gray-900 mt-0.5">{item.partCode}</h3>
-                  <p className="text-sm text-gray-600">{item.partName}</p>
-                  <p className="text-xs text-gray-400 mt-1">
-                    {item.owner} • {item.distance}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onCreateAgreement({
-                    partCode: item.partCode,
-                    partName: item.partName,
-                    counterparty: item.owner,
-                    mode: item.mode,
-                    dueDate: 'Dec 22, 2026',
-                  });
-                  setTab('agreements');
-                }}
-                className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-              >
-                Request Borrow
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {tab === 'new' && (
-        <form
-          onSubmit={handleSubmit}
-          className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 max-w-xl space-y-4"
-        >
-          <h3 className="font-bold text-gray-900">Create Borrow / Exchange Agreement</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">
-                Part / Tool Code
-              </label>
-              <input
-                type="text"
-                value={partCode}
-                onChange={(e) => setPartCode(e.target.value)}
-                placeholder="e.g. SKF TMFT 36"
-                className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-brand-500"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">
-                Description
-              </label>
-              <input
-                type="text"
-                value={partName}
-                onChange={(e) => setPartName(e.target.value)}
-                placeholder="Bearing Fitting Kit"
-                className="w-full px-3.5 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-brand-500"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Mode</label>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:border-brand-500"
-              >
-                <option value="Borrow & Return">Borrow &amp; Return</option>
-                <option value="Take Now, Replace Later">Take Now, Replace Later</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Partner</label>
-              <input
-                type="text"
-                value={counterparty}
-                onChange={(e) => setCounterparty(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-brand-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1">Due Date</label>
-              <input
-                type="text"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-brand-500"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            className="px-5 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-sm font-semibold cursor-pointer"
-          >
-            Create Agreement
-          </button>
-        </form>
-      )}
+    const listing = tab === 'list';
+    if (await run(listing ? 'list' : 'manual', form, listing ? 'Listing published.' : 'Agreement created.')) {
+      setForm({ partCode: '', partName: '', counterparty: '', mode: 'Borrow & Return', dueDate: futureDate() });
+      setTab(listing ? 'pool' : 'agreements');
+    }
+  }
+  async function request(e) {
+    e.preventDefault();
+    if (await run('request', { listingId: selected, dueDate }, 'Borrow request recorded.')) {
+      setSelected(null); setTab('agreements');
+    }
+  }
+  const act = (type, id, message) => run(type, { agreementId: id }, message);
+  return <div className="space-y-5">
+    <div className="flex flex-wrap gap-2" role="tablist" aria-label="Borrow exchange views">
+      {[['agreements', `Agreements (${agreements.length})`], ['pool', `Available to Borrow (${available.length})`],
+        ['new', 'New Agreement'], ['list', 'List an Item']].map(([key, label]) =>
+        <button key={key} role="tab" aria-selected={tab === key} onClick={() => changeTab(key)}
+          className={tab === key ? primary : secondary}>{label}</button>)}
     </div>
-  );
+    {(connectionError || error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error || connectionError}</p>}
+    {notice && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
+    {!ready && <p role="status" className="text-sm text-gray-500">Connecting to borrow exchange…</p>}
+    {tab === 'agreements' && <>
+      <div className="flex flex-wrap gap-2">{['All', 'Pending', 'Active', 'Return requested', 'Returned'].map(s =>
+        <button key={s} onClick={() => setFilter(s)} className={filter === s ? primary : secondary}>{s}</button>)}</div>
+      {!agreements.filter(a => filter === 'All' || a.status === filter).length && ready && <p className="rounded-xl bg-white p-6 text-sm text-gray-500">No agreements in this view.</p>}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        {agreements.filter(a => filter === 'All' || a.status === filter).map(a => <article key={a.id} className="space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-bold text-gray-500">{a.id}</span>
+            <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-600">{a.status}{a.demo ? ' · Pilot' : ''}</span></div>
+          <div className="flex items-start gap-3"><PartImage sku={a.partCode} name={a.partName} className="h-12 w-12 shrink-0" />
+            <div className="min-w-0"><h3 className="break-words font-bold">{a.partCode}</h3><p className="text-sm text-gray-600">{a.partName}</p></div></div>
+          <dl className="space-y-2 rounded-lg bg-gray-50 p-3 text-sm">
+            {[['Mode', a.mode], ['Partner', (a.role === 'Supplied by you' && a.borrower) || a.counterparty], ['Due date', displayDate(a.dueDate)], ['Role', a.role]].map(([label, value]) =>
+              <div key={label} className="flex flex-wrap justify-between gap-2"><dt className="text-gray-500">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            {a.status === 'Pending' && a.role === 'Supplied by you' && <>
+              <button disabled={busy} className={primary} onClick={() => act('approve', a.id, 'Request approved.')}>Approve</button>
+              <button disabled={busy} className={secondary} onClick={() => act('decline', a.id, 'Request declined.')}>Decline</button></>}
+            {a.status === 'Pending' && a.role === 'Borrowed by you' && <button disabled={busy} className={secondary} onClick={() => act('cancel', a.id, 'Request cancelled.')}>Cancel request</button>}
+            {a.status === 'Active' && (a.role === 'Borrowed by you' || a.manual) && <button disabled={busy} className={primary}
+              onClick={() => act('return', a.id, a.demo || a.manual ? 'Return recorded.' : 'Return requested from supplier.')}>
+              {a.demo || a.manual ? 'Confirm Return / Replaced' : 'Request Return / Replacement'}</button>}
+            {a.status === 'Return requested' && a.role === 'Supplied by you' && <button disabled={busy} className={primary}
+              onClick={() => act('confirmReturn', a.id, 'Return confirmed.')}>Confirm Return / Replaced</button>}
+          </div>
+        </article>)}
+      </div>
+    </>}
+    {tab === 'pool' && <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {!available.length && <p className="rounded-xl bg-white p-6 text-sm text-gray-500">No items currently available.</p>}
+      {available.map(l => <article key={l.id} className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+        <div className="flex items-start gap-3"><PartImage sku={l.partCode} name={l.partName} className="h-12 w-12 shrink-0" />
+          <div className="min-w-0"><p className="text-xs font-semibold text-brand-600">{l.mode}{l.demo ? ' · Pilot' : ''}</p>
+            <h3 className="break-words font-bold">{l.partCode}</h3><p className="text-sm text-gray-600">{l.partName}</p>
+            <p className="text-xs text-gray-500">{l.owner} · {l.distance}</p></div></div>
+        {selected === l.id ? <form onSubmit={request} className="space-y-2">
+          <label className="text-sm font-semibold">Due date<input type="date" required min={today()} value={dueDate} onChange={e => setDueDate(e.target.value)} className={input} /></label>
+          <div className="flex flex-wrap gap-2"><button disabled={busy} className={primary}>Send request</button>
+            <button type="button" className={secondary} onClick={() => setSelected(null)}>Cancel</button></div>
+        </form> : <button className={primary} disabled={!ready} onClick={() => { setSelected(l.id); setDueDate(futureDate()); }}>Request Borrow</button>}
+      </article>)}
+      {mine.map(l => <article key={l.id} className="space-y-2 rounded-xl border border-gray-200 bg-white p-5">
+        <p className="text-xs font-semibold text-gray-500">Your listing · {l.reserved ? 'On loan' : 'Published'}</p>
+        <h3 className="font-bold">{l.partCode}</h3><p className="text-sm">{l.partName}</p>
+        <button disabled={busy || l.reserved} className={secondary} onClick={async () => {
+          setBusy(true); setError(''); try { await action('withdraw', { listingId: l.id }); setNotice('Listing withdrawn.'); }
+          catch (e) { setError(e.message); } finally { setBusy(false); }
+        }}>Withdraw listing</button>
+      </article>)}
+    </div>}
+    {['new', 'list'].includes(tab) && <form onSubmit={submitForm} className="max-w-xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h3 className="text-lg font-bold">{tab === 'list' ? 'Publish a borrowable item' : 'Record an external agreement'}</h3>
+      <p className="text-sm text-gray-500">{tab === 'list' ? 'Other workspaces can request this item.' : 'Record an agreement already arranged with a partner.'}</p>
+      <label className="block text-sm font-semibold">Part / tool code<input required className={input} value={form.partCode} onChange={e => field('partCode', e.target.value)} /></label>
+      <label className="block text-sm font-semibold">Description<input required className={input} value={form.partName} onChange={e => field('partName', e.target.value)} /></label>
+      <label className="block text-sm font-semibold">Mode<select className={input} value={form.mode} onChange={e => field('mode', e.target.value)}>
+        <option>Borrow &amp; Return</option><option>Take Now, Replace Later</option></select></label>
+      {tab === 'new' && <><label className="block text-sm font-semibold">Partner<input required className={input} value={form.counterparty} onChange={e => field('counterparty', e.target.value)} /></label>
+        <label className="block text-sm font-semibold">Due date<input required type="date" min={today()} className={input} value={form.dueDate} onChange={e => field('dueDate', e.target.value)} /></label></>}
+      <button disabled={busy || !ready} className={primary}>{tab === 'list' ? 'Publish listing' : 'Create Agreement'}</button>
+    </form>}
+  </div>;
 }

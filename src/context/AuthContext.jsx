@@ -14,7 +14,7 @@ const DEFAULT_USER = {
   industrialArea: 'Hingna MIDC',
   location: 'Nagpur',
   gstin: '27AABCV4821K1Z5',
-  avatarUrl: 'https://i.pravatar.cc/150?img=11',
+  avatarUrl: '',
 };
 
 const DEFAULT_WORKSPACES = [
@@ -49,7 +49,12 @@ const AuthContext = createContext(null);
 function loadStoredUser() {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : DEFAULT_USER;
+    if (!raw) return DEFAULT_USER;
+    const parsed = JSON.parse(raw);
+    if (parsed?.avatarUrl?.includes('pravatar.cc')) {
+      parsed.avatarUrl = '';
+    }
+    return parsed;
   } catch {
     return DEFAULT_USER;
   }
