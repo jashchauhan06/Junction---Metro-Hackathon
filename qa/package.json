@@ -1,0 +1,11 @@
+{
+  "name": "sparegrid-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "npm --prefix .. run build && node check.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.64.0"
+  }
+}

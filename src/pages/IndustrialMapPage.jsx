@@ -1,0 +1,232 @@
+import { useMemo, useState } from 'react';
+import Icon from '../components/Icon';
+import LiveClusterMap from '../components/LiveClusterMap';
+import {
+  INDIA_NETWORK_NODES,
+  INDUSTRIAL_NODES,
+  NAGPUR_CITY_NODES,
+} from '../data/pagesData';
+
+const SCOPES = [
+  { id: 'hingna', label: 'Hingna MIDC (Pilot)' },
+  { id: 'nagpur', label: 'Nagpur City' },
+  { id: 'india', label: 'India Network' },
+];
+
+const NODE_TYPES = ['All', 'Dealer', 'Factory', 'Repair Shop'];
+
+/** Full-cluster interactive map supporting Hingna MIDC, Nagpur City, and India Network views. */
+export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
+  const [scope, setScope] = useState('nagpur'); // 'hingna' | 'nagpur' | 'india'
+  const [filterType, setFilterType] = useState('All');
+  const [selectedId, setSelectedId] = useState(NAGPUR_CITY_NODES[0].id);
+
+  const sourceNodes =
+    scope === 'india'
+      ? INDIA_NETWORK_NODES
+      : scope === 'nagpur'
+        ? NAGPUR_CITY_NODES
+        : INDUSTRIAL_NODES;
+
+  const visibleNodes = useMemo(() => {
+    if (scope !== 'hingna') return sourceNodes;
+    return sourceNodes.filter(
+      (node) => filterType === 'All' || node.type === filterType
+    );
+  }, [sourceNodes, scope, filterType]);
+
+  const activeNode =
+    visibleNodes.find((n) => n.id === selectedId) || visibleNodes[0] || sourceNodes[0];
+
+  const handleScopeChange = (nextScope) => {
+    setScope(nextScope);
+    setFilterType('All');
+    const nextList =
+      nextScope === 'india'
+        ? INDIA_NETWORK_NODES
+        : nextScope === 'nagpur'
+          ? NAGPUR_CITY_NODES
+          : INDUSTRIAL_NODES;
+    setSelectedId(nextList[0].id);
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Scope Switcher & Filters */}
+      <div className="bg-white border border-gray-200 rounded-xl shadow-sm px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Map Region Switcher */}
+          <div className="inline-flex bg-gray-100 rounded-lg p-1">
+            {SCOPES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleScopeChange(item.id)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                  scope === item.id
+                    ? 'bg-brand-500 text-white shadow-xs'
+                    : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {scope === 'hingna' && (
+            <div className="flex flex-wrap items-center gap-1.5 border-l border-gray-200 pl-3">
+              {NODE_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => setFilterType(type)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    filterType === type
+                      ? 'bg-sidebar text-white'
+                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-4 text-xs font-medium text-gray-500">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-green-600" /> Confirmed Stock
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-brand-500" /> Partner Node
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-500" /> SOS Active
+          </span>
+        </div>
+      </div>
+
+      {/* Map + Details Split */}
+      <div className="grid grid-cols-12 gap-6">
+        {/* Interactive Cluster Map */}
+        <div className="col-span-8 bg-white border border-gray-200 rounded-xl shadow-sm p-2 flex flex-col">
+          <LiveClusterMap
+            nodes={visibleNodes}
+            selectedId={activeNode?.id}
+            onSelectNode={setSelectedId}
+            scope={scope}
+            className="flex-1 min-h-[500px]"
+          />
+        </div>
+
+        {/* Selected Node Details & Partner List */}
+        <div className="col-span-4 space-y-4">
+          {activeNode && (
+            <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-brand-600">
+                    {activeNode.type}
+                  </span>
+                  <h3 className="text-lg font-bold text-gray-900 mt-0.5 flex items-center gap-1.5">
+                    {activeNode.name}
+                    {activeNode.verified && (
+                      <Icon name="shield-check" className="w-4 h-4 text-brand-500" />
+                    )}
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">{activeNode.area}</p>
+                </div>
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-green-50 text-green-700">
+                  ★ {activeNode.rating}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 my-4 p-3 rounded-lg bg-gray-50 border border-gray-100 text-xs">
+                <div>
+                  <div className="text-gray-400">Distance</div>
+                  <div className="font-bold text-gray-900 text-sm mt-0.5">
+                    {activeNode.distance}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-gray-400">Est. Arrival</div>
+                  <div className="font-bold text-green-600 text-sm mt-0.5">
+                    {activeNode.eta}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mb-4">
+                <div className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                  Available Stock / Signals
+                </div>
+                <ul className="space-y-1.5">
+                  {activeNode.stockHighlight.map((item) => (
+                    <li
+                      key={item}
+                      className="text-sm text-gray-700 flex items-center gap-2"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenChat?.(activeNode.name)}
+                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Icon name="message-square" className="w-3.5 h-3.5" /> Message
+                </button>
+                <button
+                  type="button"
+                  onClick={onRaiseSos}
+                  className="px-3 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Icon name="navigation" className="w-3.5 h-3.5" /> Request Part
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Cluster Nodes List */}
+          <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-3">
+              {scope === 'india'
+                ? 'India Expansion Hubs'
+                : scope === 'nagpur'
+                  ? 'Nagpur Industrial Zones'
+                  : 'Hingna MIDC Partners'}{' '}
+              ({visibleNodes.length})
+            </h4>
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {visibleNodes.map((node) => (
+                <button
+                  key={node.id}
+                  type="button"
+                  onClick={() => setSelectedId(node.id)}
+                  className={`w-full text-left p-2.5 rounded-lg border transition-colors flex items-center justify-between cursor-pointer ${
+                    node.id === activeNode.id
+                      ? 'bg-brand-50/70 border-brand-200'
+                      : 'border-gray-100 hover:bg-gray-50'
+                  }`}
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-gray-900">{node.name}</div>
+                    <div className="text-xs text-gray-500">
+                      {node.type} • {node.distance}
+                    </div>
+                  </div>
+                  <span className="text-xs font-semibold text-green-600">{node.eta}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
