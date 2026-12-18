@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import PartImage from '../components/PartImage';
+import { CATALOG_PARTS } from '../data/pagesData';
+import { matchSuppliers } from '../services/supplierMatching';
 
 /** Manage outgoing & incoming spare-part requests, broadcast SOS, expand radius, and reserve live offers. */
 export default function RequestsPage({
@@ -9,6 +11,7 @@ export default function RequestsPage({
   onExpandRadius,
   onReserveOffer,
   onQuoteIncoming,
+  onOpenChat,
 }) {
   const [tab, setTab] = useState('outgoing'); // 'outgoing' | 'incoming' | 'new'
   const [partCode, setPartCode] = useState('');
@@ -93,7 +96,7 @@ export default function RequestsPage({
                   />
                   <span className="text-xs font-bold text-gray-400">{req.id}</span>
                   <h3 className="text-lg font-bold text-gray-900">{req.partCode}</h3>
-                  <span className="text-sm text-gray-500">{req.partName}</span>
+                  <span className="text-sm text-gray-500">{req.partName}{req.targetName ? ' · Requested from '+req.targetName : ''}</span>
                   <span
                     className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${
                       req.urgency === 'SOS Urgent'
@@ -124,10 +127,22 @@ export default function RequestsPage({
 
               <div className="px-6 py-3">
                 {req.offers.length === 0 ? (
-                  <p className="text-sm text-gray-500 py-2 flex items-center gap-2">
-                    <Icon name="radio" className="w-4 h-4 text-brand-500 animate-pulse" />
-                    Broadcasting to verified Hingna MIDC suppliers within {req.radiusKm} km...
-                  </p>
+                  <div className="space-y-2 py-2">
+                    {matchSuppliers(req, CATALOG_PARTS).length ? (
+                      <>
+                        <p className="text-xs font-semibold text-gray-500">Suggested suppliers · sample inventory, confirmation required</p>
+                        {matchSuppliers(req, CATALOG_PARTS).map((supplier) => (
+                          <div key={supplier.supplier} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 p-3 text-sm">
+                            <span className="font-semibold text-gray-900">{supplier.supplier}</span>
+                            <span className="text-gray-600">{supplier.stock} listed · {supplier.distanceKm} km · ~{supplier.etaMin} min</span>
+                            <button type="button" onClick={() => onOpenChat?.(supplier.supplier)} className="rounded-lg border border-gray-300 px-3 py-1.5 font-semibold text-gray-700">Contact supplier</button>
+                          </div>
+                        ))}
+                      </>
+                    ) : (
+                      <p className="text-sm text-gray-500">No exact catalog match with enough stock within {req.radiusKm} km. Try expanding the radius or checking the part number.</p>
+                    )}
+                  </div>
                 ) : (
                   <table className="w-full text-sm">
                     <tbody>

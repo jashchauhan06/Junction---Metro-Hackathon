@@ -8,7 +8,6 @@ export default function Header({
   onSearchChange,
   onSearchSubmit,
   user,
-  onSignOut,
   notifications = [],
   onMarkAllRead,
 }) {
@@ -94,15 +93,6 @@ export default function Header({
             className="w-8 h-8 rounded-full border border-gray-200"
           />
           <span className="text-sm font-medium">{user?.name || 'Jash Chauhan'}</span>
-          <button
-            type="button"
-            onClick={onSignOut}
-            title="Sign out"
-            aria-label="Sign out"
-            className="ml-1 p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-          >
-            <Icon name="log-out" className="w-4 h-4" />
-          </button>
         </div>
       </div>
     </header>

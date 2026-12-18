@@ -13,8 +13,6 @@ const SCOPES = [
   { id: 'india', label: 'India Network' },
 ];
 
-const NODE_TYPES = ['All', 'Dealer', 'Factory', 'Repair Shop'];
-
 /** Full-cluster interactive map supporting Hingna MIDC, Nagpur City, and India Network views. */
 export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
   const [scope, setScope] = useState('nagpur'); // 'hingna' | 'nagpur' | 'india'
@@ -28,15 +26,13 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
         ? NAGPUR_CITY_NODES
         : INDUSTRIAL_NODES;
 
-  const visibleNodes = useMemo(() => {
-    if (scope !== 'hingna') return sourceNodes;
-    return sourceNodes.filter(
-      (node) => filterType === 'All' || node.type === filterType
-    );
-  }, [sourceNodes, scope, filterType]);
+  const types = useMemo(() => ['All', ...new Set(sourceNodes.map(n => n.type))], [sourceNodes]);
+  const visibleNodes = useMemo(() => sourceNodes.filter(
+    node => filterType === 'All' || node.type === filterType
+  ), [sourceNodes, filterType]);
 
   const activeNode =
-    visibleNodes.find((n) => n.id === selectedId) || visibleNodes[0] || sourceNodes[0];
+    visibleNodes.find((n) => n.id === selectedId) || visibleNodes[0];
 
   const handleScopeChange = (nextScope) => {
     setScope(nextScope);
@@ -48,6 +44,12 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
           ? NAGPUR_CITY_NODES
           : INDUSTRIAL_NODES;
     setSelectedId(nextList[0].id);
+  };
+
+  const handleFilterChange = (type) => {
+    setFilterType(type);
+    const first = sourceNodes.find(n => type === 'All' || n.type === type);
+    setSelectedId(first?.id);
   };
 
   return (
@@ -73,13 +75,14 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
             ))}
           </div>
 
-          {scope === 'hingna' && (
+          {(
             <div className="flex flex-wrap items-center gap-1.5 border-l border-gray-200 pl-3">
-              {NODE_TYPES.map((type) => (
+              {types.map((type) => (
                 <button
                   key={type}
                   type="button"
-                  onClick={() => setFilterType(type)}
+                  onClick={() => handleFilterChange(type)}
+                  aria-pressed={filterType === type}
                   className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
                     filterType === type
                       ? 'bg-sidebar text-white'
@@ -106,10 +109,12 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
         </div>
       </div>
 
+      <p className="text-xs text-gray-500">Pilot locations and stock signals use sample data. Road distances and travel times come from the routing service when available.</p>
+
       {/* Map + Details Split */}
-      <div className="grid grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Interactive Cluster Map */}
-        <div className="col-span-8 bg-white border border-gray-200 rounded-xl shadow-sm p-2 flex flex-col">
+        <div className="xl:col-span-8 bg-white border border-gray-200 rounded-xl shadow-sm p-2 flex flex-col">
           <LiveClusterMap
             nodes={visibleNodes}
             selectedId={activeNode?.id}
@@ -120,7 +125,7 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
         </div>
 
         {/* Selected Node Details & Partner List */}
-        <div className="col-span-4 space-y-4">
+        <div className="xl:col-span-4 space-y-4">
           {activeNode && (
             <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
               <div className="flex items-start justify-between gap-2">
@@ -183,7 +188,7 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
                 </button>
                 <button
                   type="button"
-                  onClick={onRaiseSos}
+                  onClick={() => onRaiseSos?.(activeNode)}
                   className="px-3 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Icon name="navigation" className="w-3.5 h-3.5" /> Request Part

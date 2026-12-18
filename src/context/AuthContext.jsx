@@ -49,9 +49,9 @@ const AuthContext = createContext(null);
 function loadStoredUser() {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : null;
+    return raw ? JSON.parse(raw) || DEFAULT_USER : DEFAULT_USER;
   } catch {
-    return null;
+    return DEFAULT_USER;
   }
 }
 

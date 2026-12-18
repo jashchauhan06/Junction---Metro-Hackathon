@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -9,17 +9,16 @@ import SourcingPerformanceCard from './components/SourcingPerformanceCard';
 import InventoryActivityCard from './components/InventoryActivityCard';
 import Icon from './components/Icon';
 import { AddPartModal, RaiseSosModal } from './components/QuickModals';
-import AuthContainer from './components/auth/AuthContainer';
-import ResetPassword from './components/auth/ResetPassword';
-import FindPartsPage from './pages/FindPartsPage';
-import IndustrialMapPage from './pages/IndustrialMapPage';
-import RequestsPage from './pages/RequestsPage';
-import InventoryPage from './pages/InventoryPage';
-import OrdersPage from './pages/OrdersPage';
-import BorrowExchangePage from './pages/BorrowExchangePage';
-import MessagesPage from './pages/MessagesPage';
-import AnalyticsPage from './pages/AnalyticsPage';
-import SettingsPage from './pages/SettingsPage';
+import { PageSkeleton } from './components/Skeletons';
+const FindPartsPage = lazy(() => import('./pages/FindPartsPage'));
+const IndustrialMapPage = lazy(() => import('./pages/IndustrialMapPage'));
+const RequestsPage = lazy(() => import('./pages/RequestsPage'));
+const InventoryPage = lazy(() => import('./pages/InventoryPage'));
+const OrdersPage = lazy(() => import('./pages/OrdersPage'));
+const BorrowExchangePage = lazy(() => import('./pages/BorrowExchangePage'));
+const MessagesPage = lazy(() => import('./pages/MessagesPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 import { AuthProvider, useAuth } from './context/AuthContext';
 import {
   PRIMARY_NAV_ITEMS,
@@ -41,25 +40,50 @@ const ALL_NAV_ITEMS = [
   { id: 'settings', label: 'Settings' },
 ];
 
+function PageLoadingBoundary({ page, children }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), 220);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const fallback = <PageSkeleton page={page} />;
+  return ready ? <Suspense fallback={fallback}>{children}</Suspense> : fallback;
+}
+
+function loadLocalList(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value) ? value : fallback;
+  } catch { return fallback; }
+}
+
 function WorkspaceShell() {
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const [activeNav, setActiveNav] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSupplierId, setSelectedSupplierId] = useState(SUPPLIERS[0].id);
   const [reservedSupplierId, setReservedSupplierId] = useState(null);
 
   // Shared domain states across pages
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
+  const [requests, setRequests] = useState(() => loadLocalList('sparegrid_requests_v1', INITIAL_REQUESTS));
   const [inventory, setInventory] = useState(INITIAL_INVENTORY);
   const [orders, setOrders] = useState(INITIAL_ORDERS);
   const [agreements, setAgreements] = useState(INITIAL_BORROW_AGREEMENTS);
-  const [threads, setThreads] = useState(INITIAL_THREADS);
+  const [threads, setThreads] = useState(() => loadLocalList('sparegrid_threads_v1', INITIAL_THREADS));
   const [activeThreadId, setActiveThreadId] = useState(INITIAL_THREADS[0].id);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
 
   // Quick modals
   const [addPartOpen, setAddPartOpen] = useState(false);
   const [sosModalOpen, setSosModalOpen] = useState(false);
+  const [sosTarget, setSosTarget] = useState(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('sparegrid_requests_v1', JSON.stringify(requests));
+      localStorage.setItem('sparegrid_threads_v1', JSON.stringify(threads));
+    } catch { /* Browser storage may be disabled. */ }
+  }, [requests, threads]);
 
   const currentNav = ALL_NAV_ITEMS.find((item) => item.id === activeNav);
   const currentSection = activeNav === 'dashboard' ? 'Overview' : currentNav?.label ?? 'Overview';
@@ -161,13 +185,14 @@ function WorkspaceShell() {
         return (
           <IndustrialMapPage
             onOpenChat={handleOpenChatWithPartner}
-            onRaiseSos={() => setSosModalOpen(true)}
+            onRaiseSos={(node) => {setSosTarget(node);setSosModalOpen(true);}}
           />
         );
       case 'requests':
         return (
           <RequestsPage
             requests={requests}
+            onOpenChat={handleOpenChatWithPartner}
             onCreateRequest={handleCreateRequest}
             onExpandRadius={(reqId) =>
               setRequests((prev) =>
@@ -338,7 +363,6 @@ function WorkspaceShell() {
           onSearchChange={setSearchQuery}
           onSearchSubmit={() => setActiveNav('find-parts')}
           user={user}
-          onSignOut={signOut}
           notifications={notifications}
           onMarkAllRead={() =>
             setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
@@ -377,7 +401,9 @@ function WorkspaceShell() {
             </div>
           </div>
 
-          {renderPageContent()}
+          <PageLoadingBoundary key={activeNav} page={activeNav}>
+            {renderPageContent()}
+          </PageLoadingBoundary>
         </div>
       </main>
 
@@ -388,9 +414,10 @@ function WorkspaceShell() {
       />
       <RaiseSosModal
         isOpen={sosModalOpen}
-        onClose={() => setSosModalOpen(false)}
+        targetName={sosTarget?.name}
+        onClose={() => {setSosModalOpen(false);setSosTarget(null);}}
         onBroadcastSos={(req) => {
-          handleCreateRequest(req);
+          handleCreateRequest({...req, ...(sosTarget ? {targetName:sosTarget.name} : {})});
           setActiveNav('requests');
         }}
       />
@@ -398,52 +425,12 @@ function WorkspaceShell() {
   );
 }
 
-function ProtectedRoute({ children }) {
-  const { isAuthenticated } = useAuth();
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-  return children;
-}
-
-function PublicAuthRoute({ children }) {
-  const { isAuthenticated } = useAuth();
-  if (isAuthenticated) {
-    return <Navigate to="/" replace />;
-  }
-  return children;
-}
-
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route
-            path="/login"
-            element={
-              <PublicAuthRoute>
-                <AuthContainer />
-              </PublicAuthRoute>
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <PublicAuthRoute>
-                <AuthContainer />
-              </PublicAuthRoute>
-            }
-          />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <WorkspaceShell />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/" element={<WorkspaceShell />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>

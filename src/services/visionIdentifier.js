@@ -23,8 +23,16 @@ Rules:
 - Keep "partCategory" aligned where applicable with: Bearings, Sensors, Valves, Belts, Seals, Fasteners, Motors, Hydraulics, Electrical, Tools, or another accurate industrial category.`;
 
 export function getConfiguredVisionKey() {
-  const envGemini = import.meta.env.VITE_GEMINI_API_KEY?.trim();
-  const envOpenAi = import.meta.env.VITE_OPENAI_API_KEY?.trim();
+  const envGemini = (
+    import.meta.env.VITE_GEMINI_API_KEY ||
+    import.meta.env.GEMINI_API_KEY ||
+    ''
+  ).trim();
+  const envOpenAi = (
+    import.meta.env.VITE_OPENAI_API_KEY ||
+    import.meta.env.OPENAI_API_KEY ||
+    ''
+  ).trim();
   let storedKey = '';
   try {
     storedKey = localStorage.getItem(VISION_KEY_STORAGE)?.trim() || '';
@@ -32,13 +40,25 @@ export function getConfiguredVisionKey() {
     storedKey = '';
   }
 
-  const key = storedKey || envGemini || envOpenAi || '';
-  if (!key) return { provider: null, apiKey: '' };
-
-  if (key.startsWith('sk-') || (envOpenAi && key === envOpenAi)) {
-    return { provider: 'openai', apiKey: key };
+  if (storedKey) {
+    return {
+      provider: storedKey.startsWith('sk-') ? 'openai' : 'gemini',
+      apiKey: storedKey,
+    };
   }
-  return { provider: 'gemini', apiKey: key };
+
+  // Prefer standard AIza Gemini key or OpenAI sk- key
+  if (envGemini.startsWith('AIza')) {
+    return { provider: 'gemini', apiKey: envGemini };
+  }
+  if (envOpenAi) {
+    return { provider: 'openai', apiKey: envOpenAi };
+  }
+  if (envGemini) {
+    return { provider: 'gemini', apiKey: envGemini };
+  }
+
+  return { provider: null, apiKey: '' };
 }
 
 export function saveVisionApiKey(apiKey) {

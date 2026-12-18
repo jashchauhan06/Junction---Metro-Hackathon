@@ -126,7 +126,7 @@ export function AddPartModal({ isOpen, onClose, onAddPart }) {
   );
 }
 
-export function RaiseSosModal({ isOpen, onClose, onBroadcastSos }) {
+export function RaiseSosModal({ isOpen, onClose, onBroadcastSos, targetName }) {
   const [partCode, setPartCode] = useState('');
   const [partName, setPartName] = useState('');
   const [qty, setQty] = useState(1);
@@ -163,7 +163,7 @@ export function RaiseSosModal({ isOpen, onClose, onBroadcastSos }) {
             </div>
             <div>
               <h3 className="text-base font-bold text-gray-900">Raise Emergency SOS</h3>
-              <p className="text-xs text-gray-500">Alerts Hingna MIDC suppliers within 5 km</p>
+              <p className="text-xs text-gray-500">{targetName ? 'Request from '+targetName : 'Alerts Hingna MIDC suppliers within 5 km'}</p>
             </div>
           </div>
           <button
