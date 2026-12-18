@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import BrandLogo from '../BrandLogo';
 import Login from './Login';
@@ -10,7 +10,15 @@ export default function AuthContainer() {
   const navigate = useNavigate();
 
   const isActive = location.pathname === '/register';
+  const previousMode = useRef(isActive);
   const [showOverlaySignUp, setShowOverlaySignUp] = useState(isActive);
+
+  useLayoutEffect(() => {
+    if (previousMode.current !== isActive && window.matchMedia('(max-width: 1023px)').matches) {
+      window.scrollTo(0, 0);
+    }
+    previousMode.current = isActive;
+  }, [isActive]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {

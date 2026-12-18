@@ -110,3 +110,37 @@ test('mobile navigation resets the content scroll and keeps the header above loa
   expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.workspace-header'),
     { x: box.x + 12, y: box.y + 12 })).toBe(true);
 });
+
+test('mobile sign in and sign up animate in both directions', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Create Business Account/ }).click();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByRole('heading', { name: 'Create Workspace' })).toBeVisible();
+  await expect(page.locator('.sign-up-box')).toHaveCSS('animation-name', 'auth-mobile-sign-up');
+  await page.getByRole('button', { name: /Already have a workspace\? Sign In/ }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole('heading', { name: 'Partner Sign In' })).toBeVisible();
+  await expect(page.locator('.sign-in-box')).toHaveCSS('animation-name', 'auth-mobile-sign-in');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.sign-in-box')).toHaveCSS('animation-name', 'none');
+});
+
+test('mobile signup shows a readable two-step progress indicator', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto('/register');
+  const progress = page.getByRole('progressbar', { name: 'Workspace setup' });
+  await expect(progress).toHaveAttribute('aria-valuenow', '1');
+  await expect(page.getByText('Step 1 of 2')).toBeVisible();
+  await page.getByPlaceholder('Jash Chauhan').fill('Test User');
+  await page.getByPlaceholder('+91 98230 00000').fill('9823000000');
+  await page.getByPlaceholder('ops@company.in').fill('test@example.com');
+  await page.getByPlaceholder('Min 6 chars').fill('testpass123');
+  await page.getByPlaceholder('Vidarbha Tools').fill('Test Tools');
+  await page.getByPlaceholder('Plant Head').fill('Manager');
+  await page.getByRole('button', { name: 'Continue to Verification' }).click();
+  await expect(page.getByRole('heading', { name: 'Verify & Onboard' })).toBeVisible();
+  await expect(progress).toHaveAttribute('aria-valuenow', '2');
+  await expect(page.getByText('Step 2 of 2')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

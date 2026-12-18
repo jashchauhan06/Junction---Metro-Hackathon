@@ -166,7 +166,18 @@ export default function Register({ onSwitchToLogin }) {
       )}
 
       {/* Header & Step Indicator */}
-      <div className="flex items-start justify-between mb-4">
+      <div className="mb-4 space-y-3">
+        <div className="space-y-2 lg:hidden">
+          <div className="flex items-center justify-between text-xs font-semibold">
+            <span className="text-gray-500">Workspace setup</span>
+            <span className="text-brand-600">Step {step} of 2</span>
+          </div>
+          <div role="progressbar" aria-label="Workspace setup" aria-valuemin={1} aria-valuemax={2} aria-valuenow={step}
+            className="flex gap-1.5">
+            {[1, 2].map(n => <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= step ? 'bg-brand-500' : 'bg-gray-200'}`} />)}
+          </div>
+        </div>
+        <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">
             {step === 1 ? 'Create Workspace' : 'Verify & Onboard'}
@@ -177,9 +188,10 @@ export default function Register({ onSwitchToLogin }) {
               : 'Optional OTP, GSTIN & emergency SOS preferences'}
           </p>
         </div>
-        <span className="text-[11px] font-bold text-brand-600 bg-brand-50 border border-brand-100 px-2.5 py-1 rounded-full">
+        <span className="hidden shrink-0 lg:inline text-[11px] font-bold text-brand-600 bg-brand-50 border border-brand-100 px-2.5 py-1 rounded-full">
           Step {step} / 2
         </span>
+        </div>
       </div>
 
       {authError && (
@@ -191,7 +203,7 @@ export default function Register({ onSwitchToLogin }) {
       {step === 1 ? (
         <form onSubmit={handleStepOne} className="space-y-3">
           {/* Create vs Join Workspace Toggle */}
-          <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl">
+          <div className="workspace-mode-toggle grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl">
             <button
               type="button"
               onClick={() => setWorkspaceMode('create')}
