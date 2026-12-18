@@ -174,10 +174,19 @@
   cursor: not-allowed;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 1023px) {
+  .auth-page-container {
+    min-height: 100dvh;
+    padding: 12px;
+    align-items: flex-start;
+  }
   .auth-wrapper {
     height: auto;
-    min-height: 620px;
+    min-height: 0;
+    width: 100%;
+    max-width: 480px;
+    border-radius: 20px;
+    margin: auto;
   }
 
   .overlay-panel {
@@ -187,7 +196,7 @@
   .form-box {
     position: relative;
     width: 100%;
-    padding: 32px 24px;
+    padding: 24px 16px;
   }
 
   .sign-up-box {
@@ -203,4 +212,12 @@
     display: flex;
     transform: none;
   }
+  .auth-wrapper .input-group input, .auth-wrapper .input-group select {
+    min-width: 0;
+    font-size: 16px;
+  }
+  .auth-wrapper .form-box [class~="grid-cols-2"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth-wrapper [class~="md:hidden"] { display: block; }
 }

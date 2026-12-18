@@ -5,12 +5,11 @@ import { CATALOG_PARTS } from '../data/pagesData';
 
 const CATEGORIES = ['All', 'Bearings', 'Sensors', 'Valves', 'Belts', 'Seals'];
 
-/** Hyperlocal part search with AI image identification, compatibility chips, and supplier comparison. */
+/** Hyperlocal part search with compatibility chips and supplier comparison. */
 export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceStock = [] }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
   const [sortBy, setSortBy] = useState('eta'); // 'eta' | 'price' | 'distance'
-  const [aiImageScanned, setAiImageScanned] = useState(false);
   const [reservedKey, setReservedKey] = useState(null);
   const publicMatches = workspaceStock.filter(item =>
     (category === 'All' || item.category === category) &&
@@ -39,14 +38,6 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
     }));
   }, [query, category, sortBy]);
 
-  const handleImageIdentify = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setAiImageScanned(true);
-    setQuery('SKF 6205-2RS');
-    setCategory('All');
-  };
-
   const handleReserve = (part, offer) => {
     const key = `${part.id}-${offer.supplier}`;
     setReservedKey(key);
@@ -55,7 +46,7 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
 
   return (
     <div className="space-y-6">
-      {/* Search & AI Identification Bar */}
+      {/* Search and sorting */}
       <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[260px]">
@@ -65,25 +56,11 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
             <input
               type="text"
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setAiImageScanned(false);
-              }}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by part name, SKU (e.g. SKF 6205-2RS), specs, or compatible model..."
               className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-brand-500 bg-gray-50"
             />
           </div>
-          <label className="px-4 py-2.5 border border-gray-300 hover:border-brand-500 hover:bg-brand-50/50 text-gray-700 text-sm font-medium rounded-lg flex items-center gap-2 transition cursor-pointer">
-            <Icon name="camera" className="w-4 h-4 text-brand-500" />
-            <span>AI Identify Photo</span>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleImageIdentify}
-              className="hidden"
-            />
-          </label>
-
           <div className="flex items-center gap-2 border border-gray-200 rounded-lg px-3 py-2 bg-gray-50">
             <Icon name="sliders-horizontal" className="w-4 h-4 text-gray-500" />
             <span className="text-xs font-medium text-gray-500">Sort:</span>
@@ -99,17 +76,6 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
           </div>
         </div>
 
-        {aiImageScanned && (
-          <div className="mt-3 p-3 rounded-lg bg-brand-50 border border-brand-100 flex items-center justify-between text-sm">
-            <div className="flex items-center gap-2 text-brand-600 font-medium">
-              <Icon name="sparkles" className="w-4 h-4" />
-              <span>
-                AI Part Match: <strong>SKF 6205-2RS (Deep Groove Ball Bearing)</strong> — 96%
-                confidence
-              </span>
-            </div>
-          </div>
-        )}
       </div>
       <div className="flex flex-wrap gap-2">
         {CATEGORIES.map(cat => (
@@ -152,7 +118,7 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
                     iconClassName="w-6 h-6 text-gray-400"
                   />
                   <div>
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <h3 className="text-lg font-bold text-gray-900">{part.sku}</h3>
                       <span className="text-xs font-semibold px-2 py-0.5 rounded bg-gray-100 text-gray-600">
                         {part.category}
@@ -174,7 +140,7 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
                 </div>
               </div>
               {/* Supplier Comparison Table */}
-              <div className="px-5 py-2 overflow-x-auto">
+              <div className="supplier-comparison px-5 py-2">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-xs text-gray-500 border-b border-gray-100">
@@ -195,24 +161,21 @@ export default function FindPartsPage({ onReserveOffer, onOpenChat, workspaceSto
                           key={offer.supplier}
                           className={idx === part.offers.length - 1 ? '' : 'border-b border-gray-50'}
                         >
-                          <td className="py-3 font-semibold text-gray-900 flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-green-500" />
-                            <span>{offer.supplier}</span>
-                            {offer.verified && (
-                              <Icon
-                                name="shield-check"
-                                className="w-4 h-4 text-brand-500"
-                              />
-                            )}
+                          <td className="py-3 font-semibold text-gray-900">
+                            <div className="flex items-center gap-2">
+                              <span className="w-2 h-2 shrink-0 rounded-full bg-green-500" />
+                              <span>{offer.supplier}</span>
+                              {offer.verified && <Icon name="shield-check" className="w-4 h-4 shrink-0 text-brand-500" />}
+                            </div>
                           </td>
-                          <td className="py-3 text-gray-600 tabular-nums">{offer.stock} pcs</td>
-                          <td className="py-3 text-gray-600 tabular-nums">
+                          <td data-label="Stock" className="py-3 text-gray-600 tabular-nums">{offer.stock} pcs</td>
+                          <td data-label="Distance" className="py-3 text-gray-600 tabular-nums">
                             {offer.distanceKm} km
                           </td>
-                          <td className="py-3 font-semibold text-green-600 tabular-nums">
+                          <td data-label="Est. arrival" className="py-3 font-semibold text-green-600 tabular-nums">
                             {offer.etaMin} min
                           </td>
-                          <td className="py-3 font-bold text-gray-900 tabular-nums">
+                          <td data-label="Unit price" className="py-3 font-bold text-gray-900 tabular-nums">
                             ₹{offer.price.toLocaleString('en-IN')}
                           </td>
                           <td className="py-3 text-right">

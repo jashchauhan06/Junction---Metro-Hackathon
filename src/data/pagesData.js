@@ -726,32 +726,6 @@ export const INITIAL_THREADS = [
   },
 ];
 
-export const ANALYTICS_DATA = {
-  kpis: [
-    { label: 'Avg. SOS Sourcing Time', value: '24 min', delta: '-12% vs Nov', icon: 'clock' },
-    { label: 'Request Fulfilment Rate', value: '94.2%', delta: '+4.8% vs Nov', icon: 'check-circle-2' },
-    { label: 'Downtime Hours Saved', value: '42.5 hrs', delta: '19 emergencies resolved', icon: 'zap' },
-    { label: 'Estimated Monthly Savings', value: '₹2.4L', delta: 'Across Hingna MIDC', icon: 'badge-indian-rupee' },
-  ],
-  demandByCategory: [
-    { category: 'Bearings', requests: 38, fulfilled: 36 },
-    { category: 'Sensors', requests: 27, fulfilled: 25 },
-    { category: 'Valves', requests: 21, fulfilled: 20 },
-    { category: 'Belts', requests: 19, fulfilled: 18 },
-    { category: 'Seals', requests: 15, fulfilled: 14 },
-  ],
-  shortages: [
-    { sku: 'SKF 6205-2RS', name: 'Deep Groove Ball Bearing', current: 4, min: 8, avgLead: '22 min' },
-    { sku: 'FAG 6306-2Z', name: 'Shielded Ball Bearing', current: 2, min: 5, avgLead: '35 min' },
-  ],
-  supplierLeaderboard: [
-    { name: 'Apex Bearings', fulfilled: 28, slaScore: '98%', avgEta: '21 min' },
-    { name: 'Vidarbha Pneumatics', fulfilled: 19, slaScore: '96%', avgEta: '19 min' },
-    { name: 'Shakti Tools', fulfilled: 16, slaScore: '92%', avgEta: '28 min' },
-    { name: 'Metro Spares', fulfilled: 14, slaScore: '90%', avgEta: '34 min' },
-  ],
-};
-
 export const INITIAL_NOTIFICATIONS = [
   { id: 'n1', title: 'Apex Bearings confirmed SKF 6205-2RS', detail: '₹500/unit • 20 min ETA', time: 'Just now', unread: true },
   { id: 'n2', title: 'SOS Broadcast 1.8 km away', detail: 'Nagpur Forge needs 1x Omron E2E-X5ME1', time: '6 min ago', unread: true },

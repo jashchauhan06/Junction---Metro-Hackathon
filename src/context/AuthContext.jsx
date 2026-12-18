@@ -49,7 +49,7 @@ const AuthContext = createContext(null);
 function loadStoredUser() {
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    return raw ? JSON.parse(raw) || DEFAULT_USER : DEFAULT_USER;
+    return raw ? JSON.parse(raw) : DEFAULT_USER;
   } catch {
     return DEFAULT_USER;
   }
@@ -70,11 +70,7 @@ export function AuthProvider({ children }) {
 
   const persistUser = (nextUser) => {
     setUser(nextUser);
-    if (nextUser) {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
-    } else {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
-    }
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextUser));
   };
 
   const persistWorkspaces = (nextList) => {

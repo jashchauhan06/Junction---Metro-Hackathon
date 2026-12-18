@@ -10,6 +10,7 @@ export default function MessagesPage({
   onAcceptOffer,
 }) {
   const [draft, setDraft] = useState('');
+  const [showConversation, setShowConversation] = useState(true);
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || threads[0];
 
@@ -21,9 +22,9 @@ export default function MessagesPage({
   };
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden grid grid-cols-12 h-[540px]">
+    <div className="messages-layout bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden grid grid-cols-12 h-[540px]">
       {/* Thread List */}
-      <div className="col-span-4 border-r border-gray-200 flex flex-col">
+      <div className={`thread-list col-span-4 border-r border-gray-200 flex flex-col ${showConversation ? 'conversation-open' : ''}`}>
         <div className="p-4 border-b border-gray-100">
           <h3 className="font-bold text-gray-900">Supplier &amp; Buyer Chats</h3>
           <p className="text-xs text-gray-500 mt-0.5">Direct Hingna MIDC negotiations</p>
@@ -37,7 +38,7 @@ export default function MessagesPage({
               <button
                 key={thread.id}
                 type="button"
-                onClick={() => onSelectThread(thread.id)}
+                onClick={() => { onSelectThread(thread.id); setShowConversation(true); }}
                 className={`w-full text-left p-4 transition-colors cursor-pointer ${
                   isSelected ? 'bg-brand-50/60' : 'hover:bg-gray-50'
                 }`}
@@ -61,10 +62,11 @@ export default function MessagesPage({
       </div>
 
       {/* Active Conversation */}
-      <div className="col-span-8 flex flex-col">
+      <div className={`thread-conversation col-span-8 flex flex-col min-w-0 ${showConversation ? 'conversation-open' : ''}`}>
         {activeThread && (
           <>
             <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+              <button type="button" aria-label="Back to chats" onClick={() => setShowConversation(false)} className="md:hidden mr-2 p-2"><Icon name="arrow-left" className="h-5 w-5" /></button>
               <div>
                 <h3 className="font-bold text-gray-900 flex items-center gap-2">
                   {activeThread.partner}
@@ -137,7 +139,7 @@ export default function MessagesPage({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder="Type message, counter-offer, or dispatch note..."
-                className="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:border-brand-500"
+                className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50 focus:outline-none focus:border-brand-500"
               />
               <button
                 type="submit"

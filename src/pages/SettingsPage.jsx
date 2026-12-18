@@ -52,7 +52,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="grid grid-cols-12 gap-6">
+    <div className="settings-layout grid grid-cols-12 gap-6">
       {/* Business Profile & Verification */}
       <form
         onSubmit={handleSave}

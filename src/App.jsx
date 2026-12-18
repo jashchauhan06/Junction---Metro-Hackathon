@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
@@ -11,6 +11,9 @@ import Icon from './components/Icon';
 import { AddPartModal, RaiseSosModal } from './components/QuickModals';
 import { PageSkeleton } from './components/Skeletons';
 import { getPublicWorkspaceStock, mergeInventory } from './services/inventoryImport';
+import { createOrder, advanceOrder, confirmOrder, applyOrderStock, isTerminal, parseRupees, orderQuantity } from './services/orderLifecycle';
+import { useRequestExchange } from './services/useRequestExchange';
+import { dashboardMetrics } from './services/dashboardMetrics';
 const FindPartsPage = lazy(() => import('./pages/FindPartsPage'));
 const IndustrialMapPage = lazy(() => import('./pages/IndustrialMapPage'));
 const RequestsPage = lazy(() => import('./pages/RequestsPage'));
@@ -18,18 +21,17 @@ const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const OrdersPage = lazy(() => import('./pages/OrdersPage'));
 const BorrowExchangePage = lazy(() => import('./pages/BorrowExchangePage'));
 const MessagesPage = lazy(() => import('./pages/MessagesPage'));
-const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const AuthContainer = lazy(() => import('./components/auth/AuthContainer'));
+const ResetPassword = lazy(() => import('./components/auth/ResetPassword'));
 import { AuthProvider, useAuth } from './context/AuthContext';
 import {
   PRIMARY_NAV_ITEMS,
   SECONDARY_NAV_ITEMS,
-  SUPPLIERS,
 } from './data/dashboardData';
 import {
   INITIAL_BORROW_AGREEMENTS,
   INITIAL_INVENTORY,
-  INITIAL_NOTIFICATIONS,
   INITIAL_ORDERS,
   INITIAL_REQUESTS,
   INITIAL_THREADS,
@@ -69,19 +71,35 @@ function WorkspaceShell() {
   const publicWorkspaceStock = getPublicWorkspaceStock(workspaces, user?.workspaceId, localStorage, INITIAL_INVENTORY);
   const inventoryKey = user?.workspaceId && user.workspaceId !== 'ws-1'
     ? `sparegrid_inventory_v1_${user.workspaceId}` : 'sparegrid_inventory_v1';
+  const ordersKey = `sparegrid_orders_v1_${user?.workspaceId || 'ws-1'}`;
+  const requestsKey = user?.workspaceId && user.workspaceId !== 'ws-1' ? `sparegrid_requests_v1_${user.workspaceId}` : 'sparegrid_requests_v1';
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedSupplierId, setSelectedSupplierId] = useState(SUPPLIERS[0].id);
-  const [reservedSupplierId, setReservedSupplierId] = useState(null);
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const previousFocus = document.activeElement;
+    document.querySelector('.workspace-sidebar button[aria-label="Close navigation"]')?.focus();
+    const closeOnEscape = event => { if (event.key === 'Escape') setMobileNavOpen(false); };
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const closeOnDesktop = () => { if (desktop.matches) setMobileNavOpen(false); };
+    window.addEventListener('keydown', closeOnEscape);
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => { window.removeEventListener('keydown', closeOnEscape); desktop.removeEventListener('change', closeOnDesktop); previousFocus?.focus?.(); };
+  }, [mobileNavOpen]);
 
   // Shared domain states across pages
-  const [requests, setRequests] = useState(() => loadLocalList('sparegrid_requests_v1', INITIAL_REQUESTS));
   const [inventory, setInventory] = useState(() => loadLocalList(inventoryKey, inventoryKey === 'sparegrid_inventory_v1' ? INITIAL_INVENTORY : []));
-  const [orders, setOrders] = useState(INITIAL_ORDERS);
+  const { requests, network, action: exchangeAction, connectionError, ready } = useRequestExchange(user, inventory);
+  const migratedRequests = useRef(false);
+  const [orders, setOrders] = useState(() => loadLocalList(ordersKey, user?.workspaceId === 'ws-1' ? INITIAL_ORDERS : []));
   const [agreements, setAgreements] = useState(INITIAL_BORROW_AGREEMENTS);
   const [threads, setThreads] = useState(() => loadLocalList('sparegrid_threads_v1', INITIAL_THREADS));
   const [activeThreadId, setActiveThreadId] = useState(INITIAL_THREADS[0].id);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const notificationsKey = `sparegrid_notifications_v1_${user?.workspaceId || 'ws-1'}`;
+  const [notifications, setNotifications] = useState(() => loadLocalList(notificationsKey, []));
+  const metrics = dashboardMetrics({ requests, inventory, orders, notifications,
+    pilotDemo: network.pilotDemo, pilotStartedAt: network.pilotStartedAt });
 
   // Quick modals
   const [addPartOpen, setAddPartOpen] = useState(false);
@@ -90,19 +108,50 @@ function WorkspaceShell() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('sparegrid_requests_v1', JSON.stringify(requests));
       localStorage.setItem('sparegrid_threads_v1', JSON.stringify(threads));
       localStorage.setItem(inventoryKey, JSON.stringify(inventory));
+      localStorage.setItem(ordersKey, JSON.stringify(orders));
+      localStorage.setItem(notificationsKey, JSON.stringify(notifications));
     } catch { /* Browser storage may be disabled. */ }
-  }, [requests, threads, inventory, inventoryKey]);
+  }, [threads, inventory, inventoryKey, orders, ordersKey, notifications, notificationsKey]);
+
+  useEffect(() => {
+    if (!ready || migratedRequests.current) return;
+    migratedRequests.current = true;
+    const legacy = loadLocalList(requestsKey, []).filter(r => r.direction === 'outgoing' &&
+      !INITIAL_REQUESTS.some(seed => seed.id === r.id) && !['Reserved', 'Cancelled'].includes(r.status));
+    (async () => {
+      for (const r of legacy) {
+        try { await exchangeAction('create', { ...r, clientKey: `legacy:${r.id}` }); } catch { /* Original remains in local storage. */ }
+      }
+    })();
+  }, [ready, requestsKey, exchangeAction]);
+
+  useEffect(() => {
+    const accepted = requests.filter(r => ['Accepted', 'Completed'].includes(r.status) && r.acceptedOffer);
+    const cancelled = new Set(requests.filter(r => r.status === 'Cancelled').map(r => `exchange:${r.id}`));
+    if (!accepted.length && !cancelled.size) return;
+    setOrders(prev => {
+      const next = prev.map(o => cancelled.has(o.sourceKey) && !isTerminal(o) ? { ...o, stage: 'Cancelled', eta: 'Cancelled' } : o);
+      for (const r of accepted) {
+        const sourceKey = `exchange:${r.id}`;
+        if (next.some(o => o.sourceKey === sourceKey)) continue;
+        next.unshift(createOrder({ type: r.direction === 'incoming' ? 'sale' : 'purchase',
+          counterparty: r.direction === 'incoming' ? r.buyerName : r.acceptedOffer.supplier,
+          partCode: r.partCode, partName: r.partName, qty: r.qty, total: r.acceptedOffer.unitPrice * r.qty,
+          mode: 'Buyer Self-Pickup', eta: r.acceptedOffer.eta, sourceKey }));
+      }
+      return next.length === prev.length && next.every((o, i) => o === prev[i]) ? prev : next;
+    });
+  }, [requests]);
 
   const currentNav = ALL_NAV_ITEMS.find((item) => item.id === activeNav);
   const currentSection = activeNav === 'dashboard' ? 'Overview' : currentNav?.label ?? 'Overview';
-  const outgoingCount = requests.filter((r) => r.direction === 'outgoing').length;
+  const outgoingCount = requests.filter(r => r.direction === 'outgoing' && r.status === 'Open').length;
 
   const pushNotification = (title, detail) => {
     setNotifications((prev) => [
-      { id: `n-${Date.now()}`, title, detail, time: 'Just now', unread: true },
+      { id: `n-${crypto.getRandomValues(new Uint32Array(1))[0]}`, title, detail, time: 'Just now', createdAt: new Date().toISOString(), unread: true },
       ...prev,
     ]);
   };
@@ -115,40 +164,53 @@ function WorkspaceShell() {
     pushNotification(`Added ${newPart.sku} to stock`, `${newPart.qty} units in ${newPart.category}`);
   };
 
-  const handleCreateRequest = (newReq) => {
-    const id = `REQ-${Math.floor(905 + Math.random() * 90)}`;
-    setRequests((prev) => [
-      {
-        id,
-        direction: 'outgoing',
-        ...newReq,
-        status: 'Broadcasting SOS',
-        location: `${user?.industrialArea || 'Hingna MIDC'}, ${user?.location || 'Nagpur'}`,
-        offers: [],
-      },
-      ...prev,
-    ]);
-    pushNotification(`Broadcast ${id}: ${newReq.partCode}`, `${newReq.urgency} â€¢ ${newReq.radiusKm} km radius`);
+  const handleCreateRequest = async newReq => {
+    try {
+      await exchangeAction('create', newReq);
+      pushNotification(`Request created: ${newReq.partCode}`, `${newReq.radiusKm} km radius`);
+      return '';
+    } catch (error) { return error.message; }
+  };
+
+  const reserveOrder = (details) => {
+    if (details.sourceKey && orders.some(o => o.sourceKey === details.sourceKey && !isTerminal(o))) return false;
+    const order = createOrder(details);
+    setOrders(prev => [order, ...prev]);
+    pushNotification(`Reserved ${order.partCode}`, order.counterparty);
+    return true;
   };
 
   const handleReserveFromFindParts = ({ part, offer }) => {
-    setOrders((prev) => [
-      {
-        id: `ORD-${Math.floor(4420 + Math.random() * 80)}`,
-        type: 'purchase',
-        counterparty: offer.supplier,
-        partCode: part.sku,
-        partName: `${part.name} Ã— 1`,
-        amount: `â‚¹${offer.price.toLocaleString('en-IN')}`,
-        mode: 'Express Dispatch',
-        eta: `${offer.etaMin} min away`,
-        stage: 'Reserved',
-        otp: '5284',
-        invoiceNo: `INV-2026-${Math.floor(4420 + Math.random() * 80)}`,
-      },
-      ...prev,
-    ]);
-    pushNotification(`Reserved ${part.sku}`, `${offer.supplier} â€¢ â‚¹${offer.price}`);
+    reserveOrder({ counterparty: offer.supplier, partCode: part.sku, partName: part.name,
+      qty: 1, total: offer.price, eta: `${offer.etaMin} min away`, sourceKey: `catalog:${part.sku}:${offer.supplier}` });
+  };
+
+  const confirmHandover = async (id, otp) => {
+    const order = orders.find(o => o.id === id);
+    if (!order) return 'Order not found.';
+    try {
+      const completed = confirmOrder(order, otp);
+      const updatedStock = applyOrderStock(inventory, order);
+      if (order.type === 'sale' && order.sourceKey?.startsWith('exchange:')) {
+        const requestId = order.sourceKey.slice('exchange:'.length);
+        if (requests.find(r => r.id === requestId)?.status !== 'Completed') await exchangeAction('complete', { requestId });
+      }
+      setInventory(updatedStock);
+      setOrders(prev => prev.map(o => o.id === id ? completed : o));
+      pushNotification(`Handover confirmed (${id})`, 'Inventory updated');
+      return null;
+    } catch (error) { return error.message; }
+  };
+
+  const cancelOrder = async id => {
+    const order = orders.find(o => o.id === id && o.stage === 'Reserved');
+    if (!order) return;
+    if (order.sourceKey?.startsWith('exchange:')) {
+      try { await exchangeAction('cancel', { requestId: order.sourceKey.slice(9) }); }
+      catch (error) { pushNotification('Could not cancel order', error.message); return; }
+    }
+    setOrders(prev => prev.map(o => o.id === id ? { ...o, stage: 'Cancelled', eta: 'Cancelled' } : o));
+    pushNotification(`Cancelled ${id}`, order.partCode);
   };
 
   const handleOpenChatWithPartner = (partnerName) => {
@@ -190,6 +252,7 @@ function WorkspaceShell() {
       case 'industrial-map':
         return (
           <IndustrialMapPage
+            network={network}
             onOpenChat={handleOpenChatWithPartner}
             onRaiseSos={(node) => {setSosTarget(node);setSosModalOpen(true);}}
           />
@@ -198,24 +261,13 @@ function WorkspaceShell() {
         return (
           <RequestsPage
             requests={requests}
+            connectionError={connectionError}
+            ready={ready}
             onOpenChat={handleOpenChatWithPartner}
             onCreateRequest={handleCreateRequest}
-            onExpandRadius={(reqId) =>
-              setRequests((prev) =>
-                prev.map((r) => (r.id === reqId ? { ...r, radiusKm: r.radiusKm + 5 } : r))
-              )
-            }
-            onReserveOffer={(reqId, offer) => {
-              setRequests((prev) =>
-                prev.map((r) => (r.id === reqId ? { ...r, status: 'Reserved' } : r))
-              );
-              pushNotification(`Reserved offer from ${offer.supplier}`, `${offer.price} â€¢ ${offer.eta}`);
+            onAction={async (type, fields) => {
+              try { await exchangeAction(type, fields); return ''; } catch (error) { return error.message; }
             }}
-            onQuoteIncoming={(reqId, quotedPrice) =>
-              setRequests((prev) =>
-                prev.map((r) => (r.id === reqId ? { ...r, quoted: true, quotedPrice } : r))
-              )
-            }
           />
         );
       case 'inventory':
@@ -249,19 +301,11 @@ function WorkspaceShell() {
             orders={orders}
             onAdvanceStage={(orderId) =>
               setOrders((prev) =>
-                prev.map((o) => (o.id === orderId ? { ...o, stage: 'Dispatched' } : o))
+                prev.map((o) => o.id === orderId ? advanceOrder(o) : o)
               )
             }
-            onConfirmHandover={(orderId) => {
-              setOrders((prev) =>
-                prev.map((o) =>
-                  o.id === orderId
-                    ? { ...o, stage: 'Handover Confirmed', eta: 'Completed' }
-                    : o
-                )
-              );
-              pushNotification(`Handover confirmed (${orderId})`, 'Stock & savings updated');
-            }}
+            onConfirmHandover={confirmHandover}
+            onCancel={cancelOrder}
           />
         );
       case 'borrow-exchange':
@@ -314,40 +358,41 @@ function WorkspaceShell() {
               )
             }
             onAcceptOffer={(partner, offer) => {
-              pushNotification(`Offer reserved with ${partner}`, `${offer.part} â€¢ ${offer.total}`);
+              const qty = orderQuantity({ partName: offer.part });
+              const partCode = offer.part.replace(/\s*[×x]\s*\d+\s*$/i, '').trim();
+              reserveOrder({ counterparty: partner, partCode, partName: partCode, qty, total: offer.total,
+                eta: offer.eta, sourceKey: `message:${partner}:${offer.part}` });
               setActiveNav('orders');
             }}
           />
         );
-      case 'analytics':
-        return <AnalyticsPage />;
       case 'settings':
         return <SettingsPage />;
       case 'dashboard':
       default:
         return (
           <>
-            <StatsRow />
+            <StatsRow metrics={metrics} onNavigate={setActiveNav} />
 
-            <div className="grid grid-cols-12 gap-6 mb-6">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-12 xl:gap-6 mb-6">
               <LiveRequestCard
-                suppliers={SUPPLIERS}
-                selectedSupplierId={selectedSupplierId}
-                onSelectSupplier={setSelectedSupplierId}
-                reservedSupplierId={reservedSupplierId}
-                onReserve={setReservedSupplierId}
+                requests={requests}
+                onOpenRequests={() => setActiveNav('requests')}
+                onRaiseSos={() => setSosModalOpen(true)}
+                onAccept={async (requestId, supplierId) => {
+                  await exchangeAction('accept', { requestId, supplierId });
+                  pushNotification('Quote accepted', requestId);
+                }}
               />
               <NearbySuppliersCard
-                suppliers={SUPPLIERS}
-                selectedSupplierId={selectedSupplierId}
-                onSelectSupplier={setSelectedSupplierId}
+                network={network}
                 onOpenMap={() => setActiveNav('industrial-map')}
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-6 pb-6">
-              <SourcingPerformanceCard />
-              <InventoryActivityCard />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6 pb-6">
+              <SourcingPerformanceCard metrics={metrics} />
+              <InventoryActivityCard metrics={metrics} inventory={inventory} onOpenInventory={() => setActiveNav('inventory')} />
             </div>
           </>
         );
@@ -355,30 +400,35 @@ function WorkspaceShell() {
   };
 
   return (
-    <div className="bg-gray-50 text-gray-800 flex h-screen overflow-hidden antialiased">
+    <div className="bg-gray-50 text-gray-800 flex h-dvh overflow-hidden antialiased">
+      {mobileNavOpen && <button aria-label="Close navigation overlay" className="fixed inset-0 z-[60] bg-black/45 lg:hidden" onClick={() => setMobileNavOpen(false)} />}
       <Sidebar
         activeNav={activeNav}
-        onSelectNav={setActiveNav}
+        onSelectNav={id => { setActiveNav(id); setMobileNavOpen(false); }}
+        mobileOpen={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
         user={user}
         requestCount={outgoingCount}
       />
 
-      <main className="flex-1 flex flex-col h-full overflow-hidden">
+      <main inert={mobileNavOpen} className="flex-1 min-w-0 flex flex-col h-full overflow-hidden">
         <Header
+          onOpenNavigation={() => setMobileNavOpen(true)}
           currentSection={currentSection}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onSearchSubmit={() => setActiveNav('find-parts')}
           user={user}
+          onOpenProfile={() => setActiveNav('settings')}
           notifications={notifications}
           onMarkAllRead={() =>
             setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
           }
         />
 
-        <div className="flex-1 overflow-y-auto p-8">
+        <div className="workspace-content flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8">
           {/* Page Title & Quick Actions */}
-          <div className="flex justify-between items-end mb-6">
+          <div className="flex flex-wrap justify-between items-end gap-4 mb-6">
             <div>
               <h1 className="text-3xl font-bold text-gray-900 mb-1">
                 {currentNav?.label ?? 'Dashboard'}
@@ -389,8 +439,9 @@ function WorkspaceShell() {
                   {user?.industrialArea || 'Hingna MIDC'}, {user?.location || 'Nagpur'}
                 </span>
               </div>
+              {activeNav === 'dashboard' && metrics.pilotDemo && <p className="mt-1 text-xs font-medium text-gray-500">Pilot demo workspace · sample aggregates and simulated supplier quotes</p>}
             </div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setAddPartOpen(true)}
@@ -423,9 +474,10 @@ function WorkspaceShell() {
         isOpen={sosModalOpen}
         targetName={sosTarget?.name}
         onClose={() => {setSosModalOpen(false);setSosTarget(null);}}
-        onBroadcastSos={(req) => {
-          handleCreateRequest({...req, ...(sosTarget ? {targetName:sosTarget.name} : {})});
-          setActiveNav('requests');
+        onBroadcastSos={async (req) => {
+          const error = await handleCreateRequest({...req, ...(sosTarget ? {targetName:sosTarget.name} : {})});
+          if (!error) setActiveNav('requests');
+          return error;
         }}
       />
     </div>
@@ -434,6 +486,7 @@ function WorkspaceShell() {
 
 function WorkspaceRoute() {
   const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
   return <WorkspaceShell key={user?.workspaceId || 'default'} />;
 }
 
@@ -441,10 +494,16 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<WorkspaceRoute />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<div role="status" className="p-6">Loading…</div>}>
+          <Routes>
+            <Route path="/" element={<WorkspaceRoute />} />
+            <Route path="/login" element={<AuthContainer />} />
+            <Route path="/register" element={<AuthContainer />} />
+            <Route path="/signup" element={<Navigate to="/register" replace />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );

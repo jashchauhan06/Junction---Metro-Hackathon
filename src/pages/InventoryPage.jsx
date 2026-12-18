@@ -113,7 +113,7 @@ export default function InventoryPage({
           </div>
         )}
       </div>
-      <div className="bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
+      <div className="inventory-table bg-white border border-gray-200 rounded-xl shadow-sm overflow-x-auto">
         <table className="w-full text-sm text-left">
           <thead className="text-xs text-gray-500 bg-gray-50">
             <tr>{['Part','Category','Condition','Quantity','Freshness','Matching'].map(h => <th key={h} className="px-5 py-3">{h}</th>)}</tr>
@@ -142,9 +142,9 @@ export default function InventoryPage({
                       </div>
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 text-gray-600">{item.category}</td>
-                  <td className="py-3.5 px-4 text-gray-600">{item.condition}</td>
-                  <td className="py-3.5 px-4">
+                  <td data-label="Category" className="py-3.5 px-4 text-gray-600">{item.category}</td>
+                  <td data-label="Condition" className="py-3.5 px-4 text-gray-600">{item.condition}</td>
+                  <td data-label="Quantity" className="py-3.5 px-4">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -173,8 +173,8 @@ export default function InventoryPage({
                       )}
                     </div>
                   </td>
-                  <td className="py-3.5 px-4 text-xs text-gray-500">{freshness(item)}</td>
-                  <td className="py-3.5 px-5 text-right">
+                  <td data-label="Freshness" className="py-3.5 px-4 text-xs text-gray-500">{freshness(item)}</td>
+                  <td data-label="Matching" className="py-3.5 px-5 text-right">
                     <button
                       type="button"
                       onClick={() => onTogglePrivate(item.id)}

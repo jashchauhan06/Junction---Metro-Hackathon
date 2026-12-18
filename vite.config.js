@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { requestExchangePlugin } from './server/requestExchange.js';
 
 const require = createRequire(import.meta.url);
 function localOcrAssets() {
@@ -30,6 +31,6 @@ function localOcrAssets() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), localOcrAssets()],
-  envPrefix: ['VITE_', 'OPENAI_', 'GEMINI_'],
+  plugins: [react(), tailwindcss(), localOcrAssets(), requestExchangePlugin()],
+  server: { watch: { ignored: ['**/.data/**', '**/test-results/**', '**/playwright-report/**'] } },
 });

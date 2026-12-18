@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import Icon from './Icon';
 import BrandLogo from './BrandLogo';
 import { useAuth } from '../context/AuthContext';
@@ -34,7 +35,7 @@ function NavLink({ item, isActive, onSelect }) {
 }
 
 /** Left navigation sidebar with interactive workspace switcher. */
-export default function Sidebar({ activeNav, onSelectNav, user, requestCount }) {
+export default function Sidebar({ activeNav, onSelectNav, user, requestCount, mobileOpen = false, onClose }) {
   const { workspaces, switchWorkspace, addWorkspace } = useAuth();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [addingNew, setAddingNew] = useState(false);
@@ -57,10 +58,11 @@ export default function Sidebar({ activeNav, onSelectNav, user, requestCount }) 
   };
 
   return (
-    <aside className="w-64 bg-sidebar text-gray-300 flex flex-col h-full flex-shrink-0">
+    <aside aria-label="Workspace navigation" className={`workspace-sidebar w-64 bg-sidebar text-gray-300 flex flex-col h-full flex-shrink-0 ${mobileOpen ? 'mobile-open' : ''}`}>
       {/* Logo */}
-      <div className="h-16 flex items-center px-6 border-b border-gray-700">
+      <div className="h-16 flex items-center justify-between px-6 border-b border-gray-700 shrink-0">
         <BrandLogo size="md" theme="dark" />
+        <button type="button" aria-label="Close navigation" onClick={onClose} className="lg:hidden p-2 text-white"><Icon name="x" className="h-5 w-5" /></button>
       </div>
 
       {/* Navigation */}
@@ -117,7 +119,7 @@ export default function Sidebar({ activeNav, onSelectNav, user, requestCount }) 
                 setAddingNew(false);
               }}
             />
-            <div className="absolute left-3 right-3 bottom-20 bg-[#0f172a] border border-gray-700 rounded-xl shadow-2xl z-40 p-2.5 space-y-2">
+            <div className="absolute left-3 right-3 bottom-20 max-h-[calc(100dvh-7rem)] overflow-y-auto bg-[#0f172a] border border-gray-700 rounded-xl shadow-2xl z-40 p-2.5 space-y-2">
               <div className="px-2 py-1 flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
                   Switch Workspace
@@ -216,6 +218,10 @@ export default function Sidebar({ activeNav, onSelectNav, user, requestCount }) 
                   <Icon name="plus" className="w-3.5 h-3.5" /> Add Workspace Unit
                 </button>
               )}
+              <div className="flex gap-3 border-t border-gray-700 pt-2 text-xs font-semibold text-gray-300">
+                <Link to="/login" className="hover:text-white">Sign in</Link>
+                <Link to="/register" className="hover:text-white">Sign up</Link>
+              </div>
             </div>
           </>
         )}

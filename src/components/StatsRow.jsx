@@ -1,41 +1,19 @@
 import Icon from './Icon';
-import { KPI_STATS } from '../data/dashboardData';
+import { formatRupees } from '../services/orderLifecycle';
 
-function StatSubtext({ subtext, tone }) {
-  if (tone === 'danger') {
-    return <span className="text-sm font-semibold text-red-600 pb-1">{subtext}</span>;
-  }
-  if (tone === 'positive-down') {
-    return (
-      <span className="text-sm font-semibold text-green-600 pb-1 border-l pl-3 flex items-center gap-1">
-        <Icon name="arrow-down" className="w-3.5 h-3.5" /> {subtext}
-      </span>
-    );
-  }
-  return <span className="text-sm text-gray-500 pb-1 border-l pl-3">{subtext}</span>;
-}
+const compactRupees = value => value >= 100000 ? `₹${Number((value / 100000).toFixed(2))}L` : formatRupees(value);
 
-/** Four-column KPI summary row. */
-export default function StatsRow() {
-  return (
-    <div className="grid grid-cols-4 gap-4 mb-6">
-      {KPI_STATS.map((stat) => (
-        <div
-          key={stat.id}
-          className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex items-start gap-4"
-        >
-          <div className="w-10 h-10 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-500 flex-shrink-0">
-            <Icon name={stat.icon} className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-sm text-gray-500 mb-1">{stat.label}</div>
-            <div className="flex items-end gap-3">
-              <span className="text-3xl font-bold text-gray-900">{stat.value}</span>
-              <StatSubtext subtext={stat.subtext} tone={stat.subtextTone} />
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+export default function StatsRow({ metrics, onNavigate }) {
+  const stats = [
+    ['Active requests', metrics.open, `${metrics.urgent} urgent`, 'clipboard-list', 'requests'],
+    ['Parts in stock', metrics.units.toLocaleString('en-IN'), `${metrics.categoryCount ?? metrics.categories.length} categories${metrics.pilotDemo ? ' · pilot snapshot' : ''}`, 'boxes', 'inventory'],
+    ['Avg. sourcing time', metrics.averageMinutes === null ? '—' : `${metrics.averageMinutes} min`, metrics.pilotDemo ? 'Includes pilot baseline' : 'To quote acceptance', 'clock', 'requests'],
+    ['Est. savings', metrics.savings === null ? '—' : compactRupees(metrics.savings), metrics.pilotDemo ? 'Includes pilot baseline' : 'Vs highest quote · this month', 'badge-indian-rupee', 'orders'],
+  ];
+  return <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(([label, value, detail, icon, page]) =>
+    <button key={label} onClick={() => onNavigate(page)} className="flex items-start gap-4 rounded-xl border border-gray-200 bg-white p-5 text-left shadow-sm hover:border-brand-300">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-gray-100 bg-gray-50 text-gray-500"><Icon name={icon} className="h-5 w-5" /></span>
+      <span><span className="mb-1 block text-sm text-gray-500">{label}</span><span className="flex flex-wrap items-end gap-2">
+        <span className="text-3xl font-bold text-gray-900">{value}</span><span className={`pb-1 text-xs font-semibold ${label === 'Active requests' && metrics.urgent ? 'text-red-600' : 'text-gray-500'}`}>{detail}</span></span></span>
+    </button>)}</div>;
 }

@@ -29,7 +29,7 @@ export function AddPartModal({ isOpen, onClose, onAddPart }) {
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4"
+        className="bg-white rounded-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-gray-200 space-y-4"
       >
         <div className="flex items-center justify-between border-b border-gray-100 pb-3">
           <h3 className="text-lg font-bold text-gray-900">Add Part to Inventory</h3>
@@ -131,13 +131,16 @@ export function RaiseSosModal({ isOpen, onClose, onBroadcastSos, targetName }) {
   const [partName, setPartName] = useState('');
   const [qty, setQty] = useState(1);
   const [deadline, setDeadline] = useState('Need within 30 min');
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!partCode.trim()) return;
-    onBroadcastSos({
+    setSending(true); setError('');
+    const result = await onBroadcastSos({
       partCode: partCode.trim(),
       partName: partName.trim() || 'Critical Line Replacement',
       qty: Number(qty) || 1,
@@ -145,6 +148,8 @@ export function RaiseSosModal({ isOpen, onClose, onBroadcastSos, targetName }) {
       deadline,
       radiusKm: 5,
     });
+    setSending(false);
+    if (result) { setError(result); return; }
     setPartCode('');
     setPartName('');
     onClose();
@@ -154,17 +159,19 @@ export function RaiseSosModal({ isOpen, onClose, onBroadcastSos, targetName }) {
     <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 space-y-4"
+        className="bg-white rounded-2xl max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:p-6 shadow-2xl border border-gray-200 space-y-4"
       >
-        <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
-              <Icon name="triangle-alert" className="w-4 h-4" />
-            </div>
-            <div>
+        <div className="flex items-start justify-between border-b border-gray-100 pb-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" />
               <h3 className="text-base font-bold text-gray-900">Raise Emergency SOS</h3>
-              <p className="text-xs text-gray-500">{targetName ? 'Request from '+targetName : 'Alerts Hingna MIDC suppliers within 5 km'}</p>
             </div>
+            <p className="text-xs text-gray-500 mt-1">
+              {targetName
+                ? `Request from ${targetName}`
+                : 'Alerts Hingna MIDC suppliers within 5 km'}
+            </p>
           </div>
           <button
             type="button"
@@ -232,11 +239,13 @@ export function RaiseSosModal({ isOpen, onClose, onBroadcastSos, targetName }) {
           </button>
           <button
             type="submit"
+            disabled={sending}
             className="px-4 py-2 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
           >
             <Icon name="radio" className="w-3.5 h-3.5" /> Broadcast SOS
           </button>
         </div>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       </form>
     </div>
   );

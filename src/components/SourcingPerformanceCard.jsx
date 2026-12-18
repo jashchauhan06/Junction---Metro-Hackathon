@@ -1,8 +1,5 @@
-import { SOURCING_SERIES } from '../data/dashboardData';
-
 const VIEWBOX_WIDTH = 500;
 const VIEWBOX_HEIGHT = 150;
-const Y_TICKS = [40, 30, 20, 10, 0];
 
 function buildPoints(values, maxValue) {
   const count = values.length - 1;
@@ -27,15 +24,20 @@ function toAreaPath(points) {
 }
 
 /** Dual-series Sourcing performance line chart with crisp circular data points. */
-export default function SourcingPerformanceCard() {
-  const { days, maxValue, requests, fulfilled } = SOURCING_SERIES;
+export default function SourcingPerformanceCard({ metrics }) {
+  const days = metrics.days.map(d => d.label);
+  const requests = metrics.days.map(d => d.requests);
+  const fulfilled = metrics.days.map(d => d.fulfilled);
+  const step = Math.max(1, Math.ceil(Math.max(...requests, ...fulfilled) / 4));
+  const maxValue = step * 4;
+  const Y_TICKS = [4, 3, 2, 1, 0].map(n => n * step);
   const requestPoints = buildPoints(requests, maxValue);
   const fulfilledPoints = buildPoints(fulfilled, maxValue);
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 flex flex-col">
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="font-bold text-lg text-gray-900">Sourcing performance</h2>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+        <div><h2 className="font-bold text-lg text-gray-900">Sourcing performance</h2><p className="text-xs text-gray-500">Outgoing requests · last 7 days{metrics.pilotDemo ? ' · includes pilot sample' : ''}</p></div>
         <div className="flex items-center gap-4 text-sm font-medium text-gray-600">
           <div className="flex items-center gap-1.5">
             <div className="w-2.5 h-2.5 rounded-full bg-brand-500" /> Requests

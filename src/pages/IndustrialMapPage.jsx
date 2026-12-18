@@ -8,19 +8,21 @@ import {
 } from '../data/pagesData';
 
 const SCOPES = [
+  { id: 'workspace', label: 'Workspace suppliers' },
   { id: 'hingna', label: 'Hingna MIDC (Pilot)' },
   { id: 'nagpur', label: 'Nagpur City' },
   { id: 'india', label: 'India Network' },
 ];
 
 /** Full-cluster interactive map supporting Hingna MIDC, Nagpur City, and India Network views. */
-export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
-  const [scope, setScope] = useState('nagpur'); // 'hingna' | 'nagpur' | 'india'
+export default function IndustrialMapPage({ onOpenChat, onRaiseSos, network }) {
+  const [scope, setScope] = useState('workspace');
   const [filterType, setFilterType] = useState('All');
   const [selectedId, setSelectedId] = useState(NAGPUR_CITY_NODES[0].id);
 
-  const sourceNodes =
-    scope === 'india'
+  const workspaceNodes = useMemo(() => (network?.suppliers || []).map(n => ({ ...n, type: 'Workspace',
+    eta: 'Route on map', stockHighlight: [`${n.publicUnits} available public units`, 'Area-level location'] })), [network]);
+  const sourceNodes = scope === 'workspace' ? workspaceNodes : scope === 'india'
       ? INDIA_NETWORK_NODES
       : scope === 'nagpur'
         ? NAGPUR_CITY_NODES
@@ -37,13 +39,12 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
   const handleScopeChange = (nextScope) => {
     setScope(nextScope);
     setFilterType('All');
-    const nextList =
-      nextScope === 'india'
+    const nextList = nextScope === 'workspace' ? workspaceNodes : nextScope === 'india'
         ? INDIA_NETWORK_NODES
         : nextScope === 'nagpur'
           ? NAGPUR_CITY_NODES
           : INDUSTRIAL_NODES;
-    setSelectedId(nextList[0].id);
+    setSelectedId(nextList[0]?.id);
   };
 
   const handleFilterChange = (type) => {
@@ -109,19 +110,21 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
         </div>
       </div>
 
-      <p className="text-xs text-gray-500">Pilot locations and stock signals use sample data. Road distances and travel times come from the routing service when available.</p>
+      <p className="text-xs text-gray-500">{scope === 'workspace' ? 'Workspace locations use area centroids. Public stock comes from published inventory.' : 'Regional pilot locations use sample data.'} Road routes are available when the routing service responds.</p>
 
       {/* Map + Details Split */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Interactive Cluster Map */}
         <div className="xl:col-span-8 bg-white border border-gray-200 rounded-xl shadow-sm p-2 flex flex-col">
-          <LiveClusterMap
+          {scope === 'workspace' && !network?.hub ? <p className="p-6 text-sm text-gray-500">Workspace location is unavailable for this area.</p> : <LiveClusterMap
+            key={scope === 'workspace' ? network.hub.coords.join(',') : 'pilot'}
+            hubLocation={scope === 'workspace' ? network.hub : undefined}
             nodes={visibleNodes}
             selectedId={activeNode?.id}
             onSelectNode={setSelectedId}
             scope={scope}
             className="flex-1 min-h-[500px]"
-          />
+          />}
         </div>
 
         {/* Selected Node Details & Partner List */}
@@ -141,9 +144,9 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">{activeNode.area}</p>
                 </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-green-50 text-green-700">
+                {activeNode.rating && <span className="text-xs font-semibold px-2.5 py-1 rounded-md bg-green-50 text-green-700">
                   ★ {activeNode.rating}
-                </span>
+                </span>}
               </div>
 
               <div className="grid grid-cols-2 gap-3 my-4 p-3 rounded-lg bg-gray-50 border border-gray-100 text-xs">
@@ -200,7 +203,7 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
           {/* Cluster Nodes List */}
           <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-4">
             <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-3">
-              {scope === 'india'
+              {scope === 'workspace' ? 'Published workspaces' : scope === 'india'
                 ? 'India Expansion Hubs'
                 : scope === 'nagpur'
                   ? 'Nagpur Industrial Zones'
@@ -214,7 +217,7 @@ export default function IndustrialMapPage({ onOpenChat, onRaiseSos }) {
                   type="button"
                   onClick={() => setSelectedId(node.id)}
                   className={`w-full text-left p-2.5 rounded-lg border transition-colors flex items-center justify-between cursor-pointer ${
-                    node.id === activeNode.id
+                    node.id === activeNode?.id
                       ? 'bg-brand-50/70 border-brand-200'
                       : 'border-gray-100 hover:bg-gray-50'
                   }`}

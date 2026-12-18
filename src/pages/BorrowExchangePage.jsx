@@ -29,7 +29,7 @@ export default function BorrowExchangePage({ agreements, onMarkReturned, onCreat
 
   return (
     <div className="space-y-6">
-      <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
+      <div className="inline-flex max-w-full flex-wrap bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
         <button
           type="button"
           onClick={() => setTab('agreements')}
@@ -134,7 +134,7 @@ export default function BorrowExchangePage({ agreements, onMarkReturned, onCreat
           {BORROW_POOL.map((item) => (
             <div
               key={item.id}
-              className="bg-white border border-gray-200 rounded-xl shadow-sm p-5 flex items-center justify-between gap-4"
+              className="bg-white border border-gray-200 rounded-xl shadow-sm p-5 flex flex-wrap items-center justify-between gap-4"
             >
               <div className="flex items-start gap-3.5">
                 <PartImage
@@ -181,7 +181,7 @@ export default function BorrowExchangePage({ agreements, onMarkReturned, onCreat
           className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 max-w-xl space-y-4"
         >
           <h3 className="font-bold text-gray-900">Create Borrow / Exchange Agreement</h3>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">
                 Part / Tool Code
@@ -209,7 +209,7 @@ export default function BorrowExchangePage({ agreements, onMarkReturned, onCreat
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-gray-600 mb-1">Mode</label>
               <select

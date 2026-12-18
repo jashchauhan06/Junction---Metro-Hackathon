@@ -1,187 +1,96 @@
 import { useState } from 'react';
 import Icon from '../components/Icon';
 import PartImage from '../components/PartImage';
+import { canConfirm, isPickup, isTerminal, orderQuantity } from '../services/orderLifecycle';
 
-const STAGES = ['Reserved', 'Dispatched', 'Ready for Pickup', 'Handover Confirmed'];
+function invoiceText(order) {
+  return ['SPAREGRID INVOICE', `Invoice: ${order.invoiceNo || order.id}`, `Order: ${order.id}`,
+    `Date: ${order.createdAt ? new Date(order.createdAt).toLocaleDateString('en-IN') : 'Sample order'}`,
+    `${order.type === 'sale' ? 'Buyer' : 'Supplier'}: ${order.counterparty}`, `Part: ${order.partCode}`,
+    `Description: ${order.partName}`, `Quantity: ${orderQuantity(order)}`, `Total: ${order.amount}`,
+    `Delivery: ${order.mode}`, `Status: ${order.stage}`].join('\n');
+}
 
-/** Purchase & sale orders with dispatch tracking, invoice details, and OTP handover verification. */
-export default function OrdersPage({ orders, onConfirmHandover, onAdvanceStage }) {
-  const [tab, setTab] = useState('purchase'); // 'purchase' | 'sale'
-  const [otpInputs, setOtpInputs] = useState({});
-  const [otpErrors, setOtpErrors] = useState({});
-  const [invoiceOrder, setInvoiceOrder] = useState(null);
-
-  const visibleOrders = orders.filter((o) => o.type === tab);
-
-  const handleVerifyOtp = (order) => {
-    const entered = (otpInputs[order.id] || '').trim();
-    if (entered !== order.otp) {
-      setOtpErrors((prev) => ({ ...prev, [order.id]: `Invalid OTP (demo: ${order.otp})` }));
-      return;
-    }
-    setOtpErrors((prev) => ({ ...prev, [order.id]: null }));
-    onConfirmHandover(order.id);
+function InvoiceDialog({ order, onClose }) {
+  const download = () => {
+    const url = URL.createObjectURL(new Blob([invoiceText(order)], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `${order.invoiceNo || order.id}.txt`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+    <section role="dialog" aria-modal="true" aria-label="Order invoice" className="invoice-print w-full max-w-md space-y-4 rounded-xl bg-white p-6 shadow-xl">
+      <div className="flex items-center justify-between"><h2 className="text-lg font-bold">Order invoice</h2><button aria-label="Close invoice" onClick={onClose}><Icon name="x" className="h-5 w-5" /></button></div>
+      <pre className="whitespace-pre-wrap rounded-lg bg-gray-50 p-4 font-sans text-sm leading-6 text-gray-700">{invoiceText(order)}</pre>
+      <p className="text-xs text-gray-500">Order summary for your records.</p>
+      <div className="flex gap-2"><button onClick={download} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white">Download invoice</button>
+        <button onClick={() => window.print()} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold">Print / Save PDF</button></div>
+    </section>
+  </div>;
+}
 
-  return (
-    <div className="space-y-6">
-      <div className="inline-flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
-        <button
-          type="button"
-          onClick={() => setTab('purchase')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
-            tab === 'purchase' ? 'bg-sidebar text-white' : 'text-gray-600 hover:text-gray-900'
-          }`}
-        >
-          Purchases ({orders.filter((o) => o.type === 'purchase').length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('sale')}
-          className={`px-4 py-2 rounded-lg text-sm font-semibold cursor-pointer ${
-            tab === 'sale' ? 'bg-sidebar text-white' : 'text-gray-600 hover:text-gray-900'
-          }`}
-        >
-          Sales / Dispatches ({orders.filter((o) => o.type === 'sale').length})
-        </button>
+function OrderCard({ order, onAdvanceStage, onConfirmHandover, onCancel, onInvoice }) {
+  const [otp, setOtp] = useState('');
+  const [error, setError] = useState('');
+  const [showCode, setShowCode] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const stages = ['Reserved', isPickup(order) ? 'Ready for Pickup' : 'Dispatched', 'Handover Confirmed'];
+  const current = stages.indexOf(order.stage);
+  const terminal = isTerminal(order);
+  const confirm = async e => { e.preventDefault(); setError((await onConfirmHandover(order.id, otp)) || ''); };
+  return <article className="space-y-5 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex items-start gap-3">
+        <PartImage sku={order.partCode} name={order.partName} className="h-12 w-12" />
+        <div><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-gray-400">{order.id}</span>
+          <h3 className="text-lg font-bold text-gray-900">{order.partCode}</h3>
+          <span className="rounded bg-gray-100 px-2 py-1 text-xs font-semibold text-gray-700">{order.mode}</span></div>
+          <p className="text-sm text-gray-600">{order.partName} · Qty {orderQuantity(order)}</p>
+          <p className="text-sm text-gray-600">{order.type === 'sale' ? 'Buyer' : 'Supplier'} · <strong>{order.counterparty}</strong></p></div>
       </div>
-
-      <div className="space-y-4">
-        {visibleOrders.map((order) => {
-          const currentStep = STAGES.indexOf(order.stage);
-          const isCompleted = order.stage === 'Handover Confirmed';
-
-          return (
-            <div
-              key={order.id}
-              className="bg-white border border-gray-200 rounded-xl shadow-sm p-6 space-y-5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <PartImage
-                    sku={order.partCode}
-                    name={order.partName}
-                    className="w-12 h-12"
-                    iconClassName="w-5 h-5 text-gray-400"
-                  />
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-bold text-gray-400">{order.id}</span>
-                      <h3 className="text-lg font-bold text-gray-900">{order.partCode}</h3>
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-gray-100 text-gray-700">
-                        {order.mode}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-600 mt-0.5">
-                      {order.partName} • {tab === 'purchase' ? 'Supplier' : 'Buyer'}:{' '}
-                      <strong>{order.counterparty}</strong>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-lg font-bold text-gray-900 tabular-nums">
-                      {order.amount}
-                    </div>
-                    <div className="text-xs text-gray-500">{order.eta}</div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setInvoiceOrder(order)}
-                    className="px-3 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Icon name="receipt" className="w-3.5 h-3.5" /> Invoice
-                  </button>
-                </div>
-              </div>
-
-              {/* Lifecycle Stepper */}
-              <div className="grid grid-cols-4 gap-3">
-                {STAGES.map((stage, idx) => {
-                  const done = idx <= currentStep;
-                  return (
-                    <div key={stage} className="space-y-1.5">
-                      <div
-                        className={`h-1.5 rounded-full ${
-                          done ? (isCompleted ? 'bg-green-500' : 'bg-brand-500') : 'bg-gray-100'
-                        }`}
-                      />
-                      <div
-                        className={`text-xs font-medium ${
-                          done ? 'text-gray-900' : 'text-gray-400'
-                        }`}
-                      >
-                        {stage}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* OTP Handover Bar */}
-              <div className="pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
-                {isCompleted ? (
-                  <div className="flex items-center gap-2 text-sm font-semibold text-green-600">
-                    <Icon name="check-circle-2" className="w-4 h-4" />
-                    Handover confirmed • Stock &amp; savings updated
-                  </div>
-                ) : (
-                  <>
-                    <div className="text-xs text-gray-500">
-                      Handover OTP: <strong className="text-gray-900">{order.otp}</strong> (share
-                      with rider/counter upon inspection)
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {order.stage === 'Reserved' && (
-                        <button
-                          type="button"
-                          onClick={() => onAdvanceStage(order.id)}
-                          className="px-3.5 py-1.5 rounded-lg border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
-                        >
-                          Mark Dispatched
-                        </button>
-                      )}
-                      <input
-                        type="text"
-                        placeholder="Enter OTP"
-                        maxLength={4}
-                        value={otpInputs[order.id] || ''}
-                        onChange={(e) =>
-                          setOtpInputs((prev) => ({ ...prev, [order.id]: e.target.value }))
-                        }
-                        className="px-3 py-1.5 border border-gray-300 rounded-lg text-xs w-24 focus:outline-none focus:border-brand-500 tabular-nums"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleVerifyOtp(order)}
-                        className="px-3.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Confirm Handover
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {otpErrors[order.id] && (
-                <p className="text-xs font-medium text-red-600">{otpErrors[order.id]}</p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {invoiceOrder && (
-        <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center">
-          <div className="bg-white rounded-xl p-6 space-y-3">
-            <h2 className="font-bold">Invoice {invoiceOrder.invoiceNo}</h2>
-            <p>{invoiceOrder.partName}</p><p>{invoiceOrder.amount}</p>
-            <button className="border rounded px-4 py-2" onClick={()=>setInvoiceOrder(null)}>Close</button>
-          </div>
-        </div>
-      )}
+      <div className="flex items-center gap-4"><div className="text-right"><div className="font-bold text-gray-900">{order.amount}</div><div className="text-xs text-gray-500">{order.eta}</div></div>
+        <button onClick={() => onInvoice(order)} className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold"><Icon name="receipt" className="h-4 w-4" /> Invoice</button></div>
     </div>
-  );
+    {order.stage !== 'Cancelled' && <div className="grid grid-cols-3 gap-3">{stages.map((stage, i) => <div key={stage} className="space-y-1.5">
+      <div className={`h-1.5 rounded-full ${i <= current ? order.stage === 'Handover Confirmed' ? 'bg-green-500' : 'bg-brand-500' : 'bg-gray-100'}`} />
+      <div className={`text-xs font-medium ${i <= current ? 'text-gray-900' : 'text-gray-400'}`}>{stage}</div></div>)}</div>}
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4">
+      <span className={`rounded-md px-2.5 py-1 text-xs font-semibold ${order.stage === 'Handover Confirmed' ? 'bg-green-50 text-green-700' : order.stage === 'Cancelled' ? 'bg-gray-100 text-gray-600' : 'bg-brand-50 text-brand-700'}`}>{order.stage}</span>
+      {order.stage === 'Reserved' && <div className="flex flex-wrap gap-2">
+        {cancelling ? <><span className="self-center text-xs text-gray-600">Cancel this order?</span><button onClick={() => { onCancel(order.id); setCancelling(false); }} className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white">Yes, cancel</button><button onClick={() => setCancelling(false)} className="rounded-lg border px-3 py-2 text-xs">Keep order</button></> : <>
+          <button onClick={() => setCancelling(true)} className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold">Cancel order</button>
+          <button onClick={() => onAdvanceStage(order.id)} className="rounded-lg bg-brand-500 px-3 py-2 text-xs font-semibold text-white">{isPickup(order) ? 'Mark ready for pickup' : 'Mark dispatched'}</button></>}
+      </div>}
+      {canConfirm(order) && <form onSubmit={confirm} className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setShowCode(v => !v)} className="text-xs font-semibold text-brand-600">{showCode ? 'Hide code' : 'Show local handover code'}</button>
+        {showCode && <span className="text-sm font-bold">{order.otp}</span>}
+        <input aria-label="Handover code" placeholder="4-digit code" inputMode="numeric" pattern="[0-9]{4}" required maxLength={4} value={otp}
+          onChange={e => { setOtp(e.target.value.replace(/\D/g, '')); setError(''); }} className="w-28 rounded-lg border border-gray-300 px-2 py-2 text-sm" />
+        <button className="rounded-lg bg-brand-500 px-3 py-2 text-xs font-semibold text-white">Confirm handover</button>
+      </form>}
+    </div>
+    {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+    {order.stage === 'Handover Confirmed' && <p className="text-xs text-green-700">Inventory updated at handover.</p>}
+  </article>;
+}
+
+export default function OrdersPage({ orders, onConfirmHandover, onAdvanceStage, onCancel }) {
+  const [tab, setTab] = useState('purchase');
+  const [status, setStatus] = useState('All');
+  const [query, setQuery] = useState('');
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
+  const visible = orders.filter(o => o.type === tab && (status === 'All' || o.stage === status) &&
+    `${o.id} ${o.partCode} ${o.partName} ${o.counterparty} ${o.invoiceNo}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <div className="inline-flex rounded-lg bg-gray-100 p-1">{[['purchase', 'Purchases'], ['sale', 'Sales / Dispatches']].map(([type, label]) =>
+        <button key={type} onClick={() => setTab(type)} className={`rounded-md px-3 py-2 text-sm font-semibold ${tab === type ? 'bg-sidebar text-white' : 'text-gray-600'}`}>
+          {label} ({orders.filter(o => o.type === type).length})</button>)}</div>
+      <div className="flex flex-wrap gap-2"><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search orders or suppliers..." className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+        <select aria-label="Filter order status" value={status} onChange={e => setStatus(e.target.value)} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+          {['All', 'Reserved', 'Dispatched', 'Ready for Pickup', 'Handover Confirmed', 'Cancelled'].map(s => <option key={s}>{s}</option>)}</select></div>
+    </div>
+    <div className="space-y-4">{visible.length ? visible.map(order => <OrderCard key={order.id} order={order} onAdvanceStage={onAdvanceStage}
+      onConfirmHandover={onConfirmHandover} onCancel={onCancel} onInvoice={setInvoiceOrder} />) : <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">No orders match this view. Reserve a part from Find parts or Requests to create an order.</p>}</div>
+    {invoiceOrder && <InvoiceDialog order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />}
+  </div>;
 }

@@ -21,7 +21,7 @@ function marker(label, color, selected) {
   return L.divIcon({html:el,className:'spare-map-icon',iconSize:[24,24],iconAnchor:[12,12]});
 }
 
-export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='hingna',className=''}) {
+export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='hingna',className='',hubLocation=PLANT_LOCATION}) {
   const container=useRef(null), mapRef=useRef(null), layers=useRef(null), selectRef=useRef(onSelectNode);
   selectRef.current=onSelectNode;
   const [route,setRoute]=useState(null);
@@ -30,7 +30,7 @@ export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='
   const [tileState,setTileState]=useState('loading');
   const list=useMemo(()=>nodes.filter(n=>valid(n.coords)),[nodes]);
   const selected=list.find(n=>n.id===selectedId)||list[0];
-  const hub=PLANT_LOCATION.coords, from=selected?.coords;
+  const hub=hubLocation.coords, from=selected?.coords;
   const key=from?from.join(',')+'->'+hub.join(','):'';
   const current=route?.key===key?route:null;
   useEffect(()=>{
@@ -110,7 +110,7 @@ export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='
     group.clearLayers();
     const atHub=from && from[0]===hub[0] && from[1]===hub[1];
     const hubInList=list.some(n=>n.coords[0]===hub[0] && n.coords[1]===hub[1]);
-    if(!hubInList)L.marker(hub,{icon:marker(PLANT_LOCATION.name,'#1e3a8a',false)}).addTo(group);
+    if(!hubInList)L.marker(hub,{icon:marker(hubLocation.name,'#1e3a8a',false)}).addTo(group);
     if(current)L.polyline(current.coords,{color:'#1e3a8a',weight:5,opacity:0.85}).addTo(group);
     else if(from && !atHub)L.polyline([hub,from],{color:'#64748b',weight:2,dashArray:'5 7'}).addTo(group);
     list.forEach(n=>{
@@ -125,7 +125,7 @@ export default function LiveClusterMap({nodes=[],selectedId,onSelectNode,scope='
     if(!map||!from)return;
     map.flyToBounds(L.latLngBounds(current?.coords||[hub,from]),{padding:[45,65],maxZoom:16,duration:0.45});
   };
-  return <div className={`relative overflow-hidden rounded-lg border border-gray-200 ${className}`}>
+  return <div className={`relative isolate overflow-hidden rounded-lg border border-gray-200 ${className}`}>
     <div ref={container} className="absolute inset-0 z-0" aria-label="Interactive industrial map"/>
     {selected && <div className="absolute top-3 left-3 z-[400] bg-white rounded-xl px-3 py-2 shadow-md max-w-[75%]">
       <div className="font-bold text-xs">{selected.name}</div>

@@ -37,9 +37,6 @@ export function PageSkeleton({ page }) {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">{Array.from({ length: 4 }, (_, i) => <Card key={i} rows={4} image={i === 1} />)}</div></>;
   } else if (page === 'messages') {
     content = <div className="grid grid-cols-1 lg:grid-cols-3 gap-4"><Card rows={5} image /><div className="lg:col-span-2"><Card rows={5} /></div></div>;
-  } else if (page === 'analytics') {
-    content = <><div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{Array.from({ length: 4 }, (_, i) => <Card key={i} rows={1} />)}</div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">{[0, 1].map(i => <Card key={i} rows={4} />)}</div></>;
   } else {
     content = <><div className="flex gap-3 rounded-xl border border-gray-200 bg-white p-5"><SkeletonBlock className="h-10 w-full" /><SkeletonBlock className="h-10 w-24 shrink-0" /></div>
       {Array.from({ length: page === 'settings' ? 2 : 3 }, (_, i) => <Card key={i} rows={3} image={['find-parts', 'inventory', 'requests', 'orders', 'borrow-exchange'].includes(page)} />)}</>;
